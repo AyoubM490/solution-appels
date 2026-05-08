@@ -1,0 +1,64 @@
+﻿:root {
+  color-scheme: dark;
+  font-family: Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.card {
+  width: min(92vw, 420px);
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.hint {
+  opacity: 0.8;
+  margin-top: 4px;
+}
+
+.row {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+select,
+input,
+button {
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#registerState,
+#callState {
+  font-size: 0.9rem;
+}

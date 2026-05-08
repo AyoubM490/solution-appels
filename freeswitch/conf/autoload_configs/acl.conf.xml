@@ -1,0 +1,14 @@
+<configuration name="acl.conf" description="Network Lists">
+  <network-lists>
+    <!-- ACL large pour les candidats ICE des navigateurs.
+         localnet.auto est base sur les interfaces du conteneur Docker (172.19.x.x)
+         et ne contient pas les IPs LAN Windows (192.168.x.x, 10.x.x.x, etc.)
+         On cree donc un ACL qui couvre tous les ranges RFC1918 + loopback. -->
+    <list name="rfc1918-all" default="deny">
+      <node type="allow" cidr="127.0.0.0/8"/>
+      <node type="allow" cidr="10.0.0.0/8"/>
+      <node type="allow" cidr="172.16.0.0/12"/>
+      <node type="allow" cidr="192.168.0.0/16"/>
+    </list>
+  </network-lists>
+</configuration>

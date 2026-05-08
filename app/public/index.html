@@ -1,0 +1,61 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Appels 1-to-1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="card">
+      <h1>Appels 1-to-1</h1>
+      <p class="hint">FreeSWITCH + Node.js</p>
+
+      <section class="row">
+        <label for="extension">Mon extension</label>
+        <select id="extension">
+          <option value="1001">1001</option>
+          <option value="1002">1002</option>
+        </select>
+      </section>
+
+      <section class="row">
+        <label for="password">Mot de passe SIP</label>
+        <input id="password" type="password" value="1234" />
+      </section>
+
+      <section class="row">
+        <button id="registerBtn">Se connecter</button>
+        <span id="registerState">Non connecte</span>
+      </section>
+
+      <hr />
+
+      <section class="row">
+        <label for="target">Appeler</label>
+        <select id="target">
+          <option value="1002">1002</option>
+          <option value="1001">1001</option>
+        </select>
+      </section>
+
+      <section class="actions">
+        <button id="callBtn" disabled>Appeler</button>
+        <button id="hangupBtn" disabled>Raccrocher</button>
+        <button id="muteBtn" disabled>Muet</button>
+      </section>
+      <section class="actions">
+        <button id="acceptBtn" disabled>Accepter</button>
+        <button id="rejectBtn" disabled>Refuser</button>
+      </section>
+
+      <p id="callState">Aucun appel</p>
+
+      <audio id="remoteAudio" autoplay></audio>
+    </main>
+
+    <script src="/jssip.browser.js"></script>
+    <script src="/app-clean.js?v=3"></script>
+  </body>
+</html>

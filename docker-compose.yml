@@ -1,0 +1,31 @@
+services:
+  freeswitch:
+    build:
+      context: ./freeswitch
+      dockerfile: Dockerfile
+    container_name: freeswitch
+    restart: unless-stopped
+    ports:
+      - "5062:5062/tcp"
+      - "5062:5062/udp"
+      - "5066:5066/tcp"
+      - "16384-16484:16384-16484/udp"
+    volumes:
+      - ./freeswitch/recordings:/var/lib/freeswitch/recordings
+
+  web:
+    image: node:20-alpine
+    container_name: calls-web
+    working_dir: /app
+    command: sh -c "npm install && npm start"
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./app:/app
+    environment:
+      SIP_SERVER: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - freeswitch
