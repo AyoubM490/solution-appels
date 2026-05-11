@@ -209,6 +209,17 @@ function attachRemoteAudioTrack(session) {
       if (state === "failed" || state === "closed") {
         debugLog("webrtc.media.failed", { state, willLetSipDecide: true });
         if (disconnectTimer) { clearTimeout(disconnectTimer); disconnectTimer = null; }
+        // Fallback: if the SIP BYE from the remote side doesn't arrive within
+        // 3 s (e.g. Kamailio routing issue), terminate the session ourselves.
+        if (currentSession === session) {
+          setTimeout(() => {
+            if (currentSession === session) {
+              try {
+                session.terminate();
+              } catch (_) {}
+            }
+          }, 3000);
+        }
       }
     };
     pc.addEventListener("connectionstatechange", checkState);

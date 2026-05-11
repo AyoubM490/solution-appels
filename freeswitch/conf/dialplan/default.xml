@@ -2,10 +2,17 @@
   <context name="default">
     <extension name="local-users">
       <condition field="destination_number" expression="^\d{4,6}$">
+        <!-- media_webrtc=true forces FreeSWITCH to generate WebRTC-compatible SDP
+             (UDP/TLS/RTP/SAVPF + a=fingerprint DTLS + ICE candidates) on BOTH legs.
+             rtp_secure_media=mandatory only activates SDES crypto which browsers reject. -->
+        <action application="set" data="media_webrtc=true"/>
+        <action application="export" data="media_webrtc=true"/>
         <action application="set" data="record_stereo=true"/>
-        <action application="set" data="rec_file=$${recordings_dir}/${strftime(%Y-%m-%d)}/${caller_id_number}_to_${destination_number}_${strftime(%H-%M-%S)}.wav"/>
+        <action application="set" data="rec_file=$${recordings_dir}/${strftime(%Y-%m-%d)}/${caller_id_number}_to_${destination_number}_${uuid}.wav"/>
         <action application="set" data="execute_on_answer=record_session ${rec_file}"/>
-        <action application="bridge" data="user/${destination_number}@$${domain}"/>
+        <!-- Bridge via Kamailio so it routes to the registered WebSocket extension.
+             Extensions now register with Kamailio (Phase 2), not FreeSWITCH directly. -->
+        <action application="bridge" data="sofia/internal/sip:${destination_number}@kamailio:5080;transport=tcp"/>
       </condition>
     </extension>
   </context>

@@ -17,8 +17,44 @@ services:
       interval: 10s
       timeout:  5s
       retries:  5
+    # Exposé uniquement via pgbouncer en production ; port direct pour debug local
+    ports:
+      - "5433:5432"
+
+  # ── 2.3 PgBouncer — Pool de connexions PostgreSQL ────────────────────────────
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: calls-pgbouncer
+    restart: unless-stopped
+    environment:
+      DB_HOST:            postgres
+      DB_NAME:            calls
+      DB_USER:            calls
+      DB_PASSWORD:        calls_secret
+      POOL_MODE:          transaction
+      MAX_CLIENT_CONN:    "1000"
+      DEFAULT_POOL_SIZE:  "20"
+      # PostgreSQL 16 utilise scram-sha-256 par défaut (requis par PgBouncer >= 1.19)
+      AUTH_TYPE:          scram-sha-256
     ports:
       - "5432:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ── 2.1 Redis — Cache mod_xml_curl + registrar distribué ────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: calls-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test:     ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout:  5s
+      retries:  5
 
   # ── Service utilisateurs (API REST + XML pour FreeSWITCH) ───────────────────
   users-service:
@@ -32,33 +68,96 @@ services:
     environment:
       PORT:           3001
       SIP_DOMAIN:     host.docker.internal
-      PGHOST:         postgres
+      # Connexion via PgBouncer (2.3)
+      PGHOST:         pgbouncer
       PGPORT:         5432
       PGDATABASE:     calls
       PGUSER:         calls
       PGPASSWORD:     calls_secret
-      # En production : remplacer par une clé aléatoire longue et gardée secrète
       ENCRYPTION_KEY: "change-this-in-production-use-a-long-random-secret"
+      # Cache Redis (2.1)
+      REDIS_URL:      redis://redis:6379
+      XML_CACHE_TTL:  "300"
     depends_on:
-      postgres:
+      pgbouncer:
+        condition: service_started
+      redis:
         condition: service_healthy
 
-  # ── FreeSWITCH ───────────────────────────────────────────────────────────────
-  freeswitch:
+  # ── 2.4 FreeSWITCH instance 1 ────────────────────────────────────────────────
+  # RTP dev : 100 ports (= 50 appels simultanés) sur plage propre 20000-20100
+  # Production Linux : RTP_START=16384 RTP_END=20383 (4 000 ports) sans mapping Docker
+  freeswitch-1:
     build:
       context:    ./freeswitch
       dockerfile: Dockerfile
-    container_name: freeswitch
+    container_name: freeswitch-1
     restart: unless-stopped
+    environment:
+      RTP_START_PORT: "20000"
+      RTP_END_PORT:   "20100"
+      SIP_DOMAIN:     host.docker.internal
     ports:
-      - "5062:5062/tcp"
-      - "5062:5062/udp"
-      - "5066:5066/tcp"
-      - "16384-16484:16384-16484/udp"
+      # SIP/WebSocket internes : Kamailio les contacte via le réseau Docker,
+      # pas besoin d'exposition hôte (5062 et 5066 restent internes).
+      - "20000-20100:20000-20100/udp"
     volumes:
       - ./freeswitch/recordings:/var/lib/freeswitch/recordings
     depends_on:
       - users-service
+
+  # ── 2.4 FreeSWITCH instance 2 ────────────────────────────────────────────────
+  # RTP dev : 100 ports (= 50 appels simultanés) sur plage propre 20101-20200
+  # Production Linux : RTP_START=20384 RTP_END=24383 (4 000 ports) sans mapping Docker
+  freeswitch-2:
+    build:
+      context:    ./freeswitch
+      dockerfile: Dockerfile
+    container_name: freeswitch-2
+    restart: unless-stopped
+    environment:
+      RTP_START_PORT: "20101"
+      RTP_END_PORT:   "20200"
+      SIP_DOMAIN:     host.docker.internal
+    ports:
+      - "20101-20200:20101-20200/udp"
+    volumes:
+      - ./freeswitch/recordings:/var/lib/freeswitch/recordings
+    depends_on:
+      - users-service
+
+  # ── 2.5 Kamailio — Proxy SIP frontal + load balancer ────────────────────────
+  kamailio:
+    build:
+      context: ./kamailio
+      dockerfile: Dockerfile
+    container_name: calls-kamailio
+    restart: unless-stopped
+    ports:
+      - "5080:5080/tcp"
+      - "5080:5080/udp"
+      - "5088:5088/tcp"   # WebSocket SIP — JsSIP se connecte ici
+    environment:
+      KAMAILIO_DB_URL: "postgres://calls:calls_secret@pgbouncer:5432/calls"
+      REDIS_URL:       "redis://redis:6379"
+    depends_on:
+      - pgbouncer
+      - redis
+      - freeswitch-1
+      - freeswitch-2
+
+  # ── 2.6 NGINX — Load balancer WebSocket SIP (sticky) ────────────────────────
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: calls-nginx
+    restart: unless-stopped
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "5066:5066"   # Point d'entrée WebSocket SIP unifié (remplace le port direct FS)
+      - "80:80"       # Optionnel : reverse proxy HTTP vers l'interface web
+    depends_on:
+      - kamailio
 
   # ── Interface web ────────────────────────────────────────────────────────────
   web:
@@ -78,7 +177,7 @@ services:
       - "host.docker.internal:host-gateway"
     depends_on:
       - users-service
-      - freeswitch
+      - nginx
 
 volumes:
   postgres_data:

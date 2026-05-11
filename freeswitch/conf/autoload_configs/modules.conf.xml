@@ -9,7 +9,8 @@
     <load module="mod_loopback"/>
     <load module="mod_rtc"/>
     <load module="mod_verto"/>
-    <load module="mod_signalwire"/>
+    <!-- mod_signalwire désactivé : nécessite un compte SignalWire + certificats TLS non présents dans cette image -->
+    <!-- <load module="mod_signalwire"/> -->
     <load module="mod_commands"/>
     <load module="mod_conference"/>
     <load module="mod_db"/>

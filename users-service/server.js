@@ -1,6 +1,7 @@
-const express = require("express");
-const crypto  = require("crypto");
-const { Pool } = require("pg");
+const express    = require("express");
+const crypto     = require("crypto");
+const { Pool }   = require("pg");
+const { createClient } = require("redis");
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
@@ -17,6 +18,31 @@ const ENC_KEY = crypto.scryptSync(
 
 if (!process.env.ENCRYPTION_KEY) {
   console.warn("[WARN] ENCRYPTION_KEY non définie — clé de dev utilisée, NE PAS utiliser en production");
+}
+
+// ── Redis (cache mod_xml_curl) ────────────────────────────────────────────────
+
+const REDIS_URL      = process.env.REDIS_URL || "redis://redis:6379";
+const XML_CACHE_TTL  = parseInt(process.env.XML_CACHE_TTL || "300"); // secondes
+
+const redisClient = createClient({ url: REDIS_URL });
+redisClient.on("error", err => console.warn("[Redis] Erreur :", err.message));
+
+async function connectRedis(maxAttempts = 10, delayMs = 2000) {
+  for (let i = 1; i <= maxAttempts; i++) {
+    try {
+      await redisClient.connect();
+      console.log("[Redis] Connecté à", REDIS_URL);
+      return;
+    } catch (err) {
+      console.log(`[Redis] Tentative ${i}/${maxAttempts} échouée : ${err.message}`);
+      if (i === maxAttempts) {
+        console.warn("[Redis] Cache désactivé — lookups FreeSWITCH en direct sur PostgreSQL");
+        return;
+      }
+      await new Promise(r => setTimeout(r, delayMs));
+    }
+  }
 }
 
 // ── Base de données ──────────────────────────────────────────────────────────
@@ -168,6 +194,11 @@ app.post("/api/users/register", async (req, res) => {
       [extension, ha1Hash, encrypt(sipPassword), displayName]
     );
 
+    // Invalider le cache si une ancienne entrée existait pour cette extension
+    if (redisClient.isReady) {
+      redisClient.del(`user:xml:${extension}:${SIP_DOMAIN}`).catch(() => {});
+    }
+
     console.log(`[register] ${displayName} → extension ${extension}`);
     res.json({ display_name: displayName, extension });
 
@@ -248,7 +279,19 @@ app.post("/api/users/xml", async (req, res) => {
     return res.type("text/xml").send(buildNotFoundXml());
   }
 
+  const effectiveDomain = domain || SIP_DOMAIN;
+  const cacheKey = `user:xml:${extension}:${effectiveDomain}`;
+
   try {
+    // 1. Tentative cache Redis
+    if (redisClient.isReady) {
+      const cached = await redisClient.get(cacheKey);
+      if (cached) {
+        return res.type("text/xml").send(cached);
+      }
+    }
+
+    // 2. Fallback PostgreSQL
     const result = await db.query(
       "SELECT extension, ha1_hash, display_name FROM users WHERE extension = $1 AND enabled = true",
       [extension]
@@ -258,8 +301,14 @@ app.post("/api/users/xml", async (req, res) => {
       return res.type("text/xml").send(buildNotFoundXml());
     }
 
-    const effectiveDomain = domain || SIP_DOMAIN;
-    res.type("text/xml").send(buildUserXml(result.rows[0], effectiveDomain));
+    const xml = buildUserXml(result.rows[0], effectiveDomain);
+
+    // 3. Mettre en cache (TTL 5 min)
+    if (redisClient.isReady) {
+      redisClient.setEx(cacheKey, XML_CACHE_TTL, xml).catch(() => {});
+    }
+
+    res.type("text/xml").send(xml);
 
   } catch (err) {
     console.error("[xml_curl] Erreur :", err.message);
@@ -280,11 +329,12 @@ app.get("/health", async (_req, res) => {
 
 // ── Démarrage ────────────────────────────────────────────────────────────────
 
-waitForDb()
+Promise.all([waitForDb(), connectRedis()])
   .then(() => {
     app.listen(PORT, () => {
       console.log(`[users-service] Écoute sur http://0.0.0.0:${PORT}`);
       console.log(`[users-service] SIP domain : ${SIP_DOMAIN}`);
+      console.log(`[users-service] Redis : ${redisClient.isReady ? "actif" : "désactivé"}`);
     });
   })
   .catch(err => {

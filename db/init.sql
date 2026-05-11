@@ -22,6 +22,39 @@ CREATE TABLE extension_pool (
   allocated_at TIMESTAMP
 );
 
--- Pré-remplir la plage 1000–9999 (9 000 extensions pour la Phase 1)
+-- Pré-remplir la plage 1000–99999 (99 000 extensions pour 10 000+ utilisateurs)
 INSERT INTO extension_pool (extension)
-SELECT generate_series(1000, 9999)::text;
+SELECT generate_series(1000, 99999)::text;
+
+-- ── Phase 2 : tables Kamailio ────────────────────────────────────────────────
+
+-- Table version (exigee par les modules Kamailio pour valider le schema)
+CREATE TABLE version (
+  table_name    VARCHAR(32) NOT NULL,
+  table_version SMALLINT    NOT NULL DEFAULT 0,
+  CONSTRAINT version_table_name_idx UNIQUE (table_name)
+);
+INSERT INTO version (table_name, table_version) VALUES ('dispatcher', 4);
+INSERT INTO version (table_name, table_version) VALUES ('location',   9);
+INSERT INTO version (table_name, table_version) VALUES ('location_attrs', 1);
+INSERT INTO version (table_name, table_version) VALUES ('users',      7);
+
+-- Table Kamailio dispatcher ───────────────────────────────────────────────────
+-- Groupe 1 = instances FreeSWITCH (load balancing round-robin pondéré)
+CREATE TABLE dispatcher (
+  id          SERIAL       PRIMARY KEY,
+  setid       INTEGER      NOT NULL DEFAULT 1,
+  destination VARCHAR(255) NOT NULL,
+  flags       INTEGER      NOT NULL DEFAULT 0,
+  priority    INTEGER      NOT NULL DEFAULT 10,
+  attrs       VARCHAR(128) DEFAULT '',
+  description VARCHAR(255) DEFAULT ''
+);
+
+-- freeswitch-1 : SIP sur TCP port 5062
+INSERT INTO dispatcher (setid, destination, flags, priority, description)
+VALUES (1, 'sip:freeswitch-1:5062;transport=tcp', 0, 10, 'FreeSWITCH instance 1');
+
+-- freeswitch-2 : SIP sur TCP port 5062 (même port interne, docker réseau différent)
+INSERT INTO dispatcher (setid, destination, flags, priority, description)
+VALUES (1, 'sip:freeswitch-2:5062;transport=tcp', 0, 10, 'FreeSWITCH instance 2');

@@ -33,6 +33,10 @@
     <param name="apply-candidate-acl" value="rfc1918-all"/>
     <param name="nonce-ttl" value="60"/>
     <param name="auth-calls" value="true"/>
+    <!-- Trust calls from Kamailio (Docker internal network 172.16/12) without
+         SIP authentication. Browsers register with Kamailio, not FreeSWITCH,
+         so their INVITEs arrive already authenticated by Kamailio. -->
+    <param name="apply-inbound-acl" value="rfc1918-all"/>
     <param name="inbound-reg-force-matching-username" value="true"/>
     <param name="inbound-reg-in-new-thread" value="true"/>
     <param name="force-register-domain" value="$${domain}"/>
