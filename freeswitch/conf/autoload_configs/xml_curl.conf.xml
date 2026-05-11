@@ -1,0 +1,13 @@
+<configuration name="xml_curl.conf" description="XML Curl">
+  <bindings>
+    <!--
+      FreeSWITCH appelle cette URL (POST form-encoded) à chaque REGISTER/auth SIP.
+      Le users-service retourne le XML de directory pour l'extension demandée.
+      "users-service" est le nom du service dans docker-compose (réseau interne).
+    -->
+    <binding name="directory">
+      <param name="gateway-url"  value="http://users-service:3001/api/users/xml"/>
+      <param name="bindings"     value="directory"/>
+    </binding>
+  </bindings>
+</configuration>

@@ -1,7 +1,52 @@
 services:
+
+  # ── Base de données ──────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: calls-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       calls
+      POSTGRES_USER:     calls
+      POSTGRES_PASSWORD: calls_secret
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test:     ["CMD-SHELL", "pg_isready -U calls"]
+      interval: 10s
+      timeout:  5s
+      retries:  5
+    ports:
+      - "5432:5432"
+
+  # ── Service utilisateurs (API REST + XML pour FreeSWITCH) ───────────────────
+  users-service:
+    image: node:20-alpine
+    container_name: calls-users
+    working_dir: /app
+    command: sh -c "npm install && npm start"
+    restart: unless-stopped
+    volumes:
+      - ./users-service:/app
+    environment:
+      PORT:           3001
+      SIP_DOMAIN:     host.docker.internal
+      PGHOST:         postgres
+      PGPORT:         5432
+      PGDATABASE:     calls
+      PGUSER:         calls
+      PGPASSWORD:     calls_secret
+      # En production : remplacer par une clé aléatoire longue et gardée secrète
+      ENCRYPTION_KEY: "change-this-in-production-use-a-long-random-secret"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ── FreeSWITCH ───────────────────────────────────────────────────────────────
   freeswitch:
     build:
-      context: ./freeswitch
+      context:    ./freeswitch
       dockerfile: Dockerfile
     container_name: freeswitch
     restart: unless-stopped
@@ -12,7 +57,10 @@ services:
       - "16384-16484:16384-16484/udp"
     volumes:
       - ./freeswitch/recordings:/var/lib/freeswitch/recordings
+    depends_on:
+      - users-service
 
+  # ── Interface web ────────────────────────────────────────────────────────────
   web:
     image: node:20-alpine
     container_name: calls-web
@@ -24,8 +72,13 @@ services:
     volumes:
       - ./app:/app
     environment:
-      SIP_SERVER: host.docker.internal
+      SIP_SERVER:        host.docker.internal
+      USERS_SERVICE_URL: http://users-service:3001
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
+      - users-service
       - freeswitch
+
+volumes:
+  postgres_data:

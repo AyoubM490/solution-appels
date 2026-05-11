@@ -6,6 +6,7 @@ COPY conf/directory/default.xml /usr/share/freeswitch/conf/vanilla/directory/def
 COPY conf/dialplan/default.xml /usr/share/freeswitch/conf/vanilla/dialplan/default.xml
 COPY conf/autoload_configs/modules.conf.xml /usr/share/freeswitch/conf/vanilla/autoload_configs/modules.conf.xml
 COPY conf/autoload_configs/event_socket.conf.xml /usr/share/freeswitch/conf/vanilla/autoload_configs/event_socket.conf.xml
-COPY conf/autoload_configs/acl.conf.xml /usr/share/freeswitch/conf/vanilla/autoload_configs/acl.conf.xml
+COPY conf/autoload_configs/acl.conf.xml      /usr/share/freeswitch/conf/vanilla/autoload_configs/acl.conf.xml
+COPY conf/autoload_configs/xml_curl.conf.xml /usr/share/freeswitch/conf/vanilla/autoload_configs/xml_curl.conf.xml
 
 RUN mkdir -p /var/lib/freeswitch/recordings && chmod 777 /var/lib/freeswitch/recordings

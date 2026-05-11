@@ -1,7 +1,7 @@
 ﻿<include>
   <context name="default">
     <extension name="local-users">
-      <condition field="destination_number" expression="^(1001|1002)$">
+      <condition field="destination_number" expression="^\d{4,6}$">
         <action application="set" data="record_stereo=true"/>
         <action application="set" data="rec_file=$${recordings_dir}/${strftime(%Y-%m-%d)}/${caller_id_number}_to_${destination_number}_${strftime(%H-%M-%S)}.wav"/>
         <action application="set" data="execute_on_answer=record_session ${rec_file}"/>

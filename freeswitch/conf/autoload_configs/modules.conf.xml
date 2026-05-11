@@ -22,6 +22,7 @@
     <load module="mod_fsv"/>
     <load module="mod_valet_parking"/>
     <load module="mod_httapi"/>
+    <load module="mod_xml_curl"/>
     <load module="mod_dialplan_xml"/>
     <load module="mod_dialplan_asterisk"/>
     <load module="mod_spandsp"/>
