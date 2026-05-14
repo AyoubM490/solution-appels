@@ -22,10 +22,12 @@
     <!-- FreeSWITCH ecoute sur l'IP interne du conteneur -->
     <param name="rtp-ip" value="$${local_ip_v4}"/>
     <param name="sip-ip" value="$${local_ip_v4}"/>
-    <!-- Docker Desktop Windows: on annonce 127.0.0.1 dans le SDP/ICE
-         car Docker Desktop mappe les ports UDP sur localhost de l'hote -->
-    <param name="ext-rtp-ip" value="127.0.0.1"/>
-    <param name="ext-sip-ip" value="127.0.0.1"/>
+    <!-- external_*_ip est rendu par l'initContainer K8s (HOST_IP)
+         ou peut etre surcharge via vars.xml en docker-compose.
+         Doit etre une IP joignable par Kamailio ET par le navigateur
+         (sinon les in-dialog BYE/re-INVITE sont perdus). -->
+    <param name="ext-rtp-ip" value="$${external_rtp_ip}"/>
+    <param name="ext-sip-ip" value="$${external_sip_ip}"/>
     <!-- Accepter les candidats ICE de tous les ranges RFC1918 (10.x, 172.16.x,
          192.168.x) et loopback. localnet.auto est limite au reseau Docker
          (172.19.x.x) et rejette les IPs LAN Windows -> Incompatible SDP.

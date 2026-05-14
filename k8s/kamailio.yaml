@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kamailio
+  namespace: calls
+  labels:
+    app: kamailio
+spec:
+  replicas: 2   # Active-active pour la HA
+  selector:
+    matchLabels:
+      app: kamailio
+  template:
+    metadata:
+      labels:
+        app: kamailio
+    spec:
+      containers:
+        - name: kamailio
+          image: calls-kamailio:latest   # Image construite depuis ./kamailio/Dockerfile
+          ports:
+            - name: sip-udp
+              containerPort: 5080
+              protocol: UDP
+            - name: sip-tcp
+              containerPort: 5080
+              protocol: TCP
+            - name: sip-ws
+              containerPort: 5088
+              protocol: TCP
+          env:
+            - name: KAMAILIO_DB_URL
+              value: "postgres://calls:$(PGPASSWORD)@pgbouncer:5432/calls"
+            - name: REDIS_URL
+              value: "redis://redis:6379"
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: calls-secrets
+                  key: postgres-password
+          livenessProbe:
+            exec:
+              command: ["kamctl", "ps"]
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          readinessProbe:
+            tcpSocket:
+              port: 5080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu:    500m
+              memory: 512Mi
+            limits:
+              cpu:    2000m
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kamailio
+  namespace: calls
+spec:
+  selector:
+    app: kamailio
+  ports:
+    - name: sip-udp
+      port: 5080
+      protocol: UDP
+    - name: sip-tcp
+      port: 5080
+      protocol: TCP
+    - name: sip-ws
+      port: 5088
+      protocol: TCP

@@ -1,0 +1,125 @@
+# FreeSWITCH en local K8s :
+# - hostNetwork: true → le pod utilise le réseau de la VM Docker Desktop
+#   = les ports RTP (20000-20100) sont accessibles depuis Windows via localhost
+#   (même comportement que les port mappings Docker Compose)
+# - dnsPolicy: ClusterFirstWithHostNet → garde la résolution DNS K8s active
+#   même avec hostNetwork (sinon le pod ne trouve pas les services K8s)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: freeswitch
+  namespace: calls
+spec:
+  replicas: 1
+  # hostNetwork + ports fixes ⇒ stratégie Recreate (cf. kamailio)
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: freeswitch
+  template:
+    metadata:
+      labels:
+        app: freeswitch
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # initContainer : détecte l'IP du host (= pod IP car hostNetwork=true)
+      # et écrit vars.xml + internal.xml avec cette IP dans un emptyDir.
+      # Sans ça, FreeSWITCH avec local_ip_v4=auto binde sur 127.0.0.1 en hostNetwork
+      # (trop d'interfaces visibles) → impossible d'envoyer du SIP vers Kamailio.
+      initContainers:
+        - name: render-config
+          image: busybox:1.36
+          env:
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              echo "Rendering FreeSWITCH config for HOST_IP=${HOST_IP}"
+              cat > /rendered/vars.xml <<EOF
+              <X-PRE-PROCESS cmd="set" data="domain=localhost"/>
+              <X-PRE-PROCESS cmd="set" data="local_ip_v4=${HOST_IP}"/>
+              <X-PRE-PROCESS cmd="set" data="external_rtp_ip=${HOST_IP}"/>
+              <X-PRE-PROCESS cmd="set" data="external_sip_ip=${HOST_IP}"/>
+              <X-PRE-PROCESS cmd="set" data="recordings_dir=/var/lib/freeswitch/recordings"/>
+              <X-PRE-PROCESS cmd="set" data="rtp_start_port=20000"/>
+              <X-PRE-PROCESS cmd="set" data="rtp_end_port=20100"/>
+              EOF
+              echo "Generated vars.xml:"
+              cat /rendered/vars.xml
+          volumeMounts:
+            - name: fs-rendered
+              mountPath: /rendered
+      containers:
+        - name: freeswitch
+          image: calls-freeswitch:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SIP_DOMAIN
+              value: "localhost"
+            - name: RTP_START_PORT
+              value: "20000"
+            - name: RTP_END_PORT
+              value: "20100"
+          volumeMounts:
+            - name: recordings
+              mountPath: /var/lib/freeswitch/recordings
+            # Override le dialplan dans le répertoire "vanilla" (la source)
+            # → l'entrypoint copie vanilla/* vers /etc/freeswitch/* au démarrage,
+            #   donc notre version remplace celle baked dans l'image.
+            - name: freeswitch-dialplan
+              mountPath: /usr/share/freeswitch/conf/vanilla/dialplan/default.xml
+              subPath: default.xml
+            # Override internal.xml pour utiliser $${external_*_ip} dans
+            # ext-rtp-ip / ext-sip-ip (HOST_IP via vars.xml rendue)
+            - name: freeswitch-internal-profile
+              mountPath: /usr/share/freeswitch/conf/vanilla/sip_profiles/internal.xml
+              subPath: internal.xml
+            # vars.xml rendu par l'initContainer avec l'IP du host
+            - name: fs-rendered
+              mountPath: /usr/share/freeswitch/conf/vanilla/vars.xml
+              subPath: vars.xml
+          resources:
+            requests: { memory: "128Mi", cpu: "200m" }
+            limits:   { memory: "512Mi", cpu: "1000m" }
+      volumes:
+        # hostPath : pointe sur /data/recordings dans le node k3d, qui est lui-même
+        # bindé sur C:\Users\PC\solution-appels\freeswitch\recordings (Windows)
+        # via le `-v` au moment du `k3d cluster create`. Les .wav apparaissent
+        # donc en direct dans le repo, comme en docker-compose.
+        - name: recordings
+          hostPath:
+            path: /data/recordings
+            type: DirectoryOrCreate
+        - name: freeswitch-dialplan
+          configMap:
+            name: freeswitch-dialplan
+        - name: freeswitch-internal-profile
+          configMap:
+            name: freeswitch-internal-profile
+        - name: fs-rendered
+          emptyDir: {}
+---
+# Service ClusterIP pour que Kamailio atteigne FreeSWITCH via freeswitch:5062
+# (même avec hostNetwork, le service K8s fonctionne via iptables du nœud)
+apiVersion: v1
+kind: Service
+metadata:
+  name: freeswitch
+  namespace: calls
+spec:
+  selector:
+    app: freeswitch
+  ports:
+    - name: sip-tcp
+      port: 5062
+      protocol: TCP
+    - name: sip-udp
+      port: 5062
+      protocol: UDP

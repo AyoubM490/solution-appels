@@ -1,0 +1,51 @@
+﻿<profile name="internal">
+  <aliases>
+    <alias name="default"/>
+  </aliases>
+  <domains>
+    <domain name="all" alias="true" parse="false"/>
+  </domains>
+  <settings>
+    <param name="debug" value="1"/>
+    <param name="sip-trace" value="no"/>
+    <param name="sip-port" value="5062"/>
+    <param name="dialplan" value="XML"/>
+    <param name="context" value="default"/>
+    <param name="dtmf-duration" value="2000"/>
+    <param name="inbound-codec-prefs" value="OPUS,G722,PCMU,PCMA"/>
+    <param name="outbound-codec-prefs" value="OPUS,G722,PCMU,PCMA"/>
+    <param name="inbound-late-negotiation" value="true"/>
+    <param name="inbound-zrtp-passthru" value="true"/>
+    <param name="rtp-secure-media" value="optional"/>
+    <param name="tls-cert-dir" value="/etc/freeswitch/tls"/>
+    <param name="aggressive-nat-detection" value="true"/>
+    <!-- FreeSWITCH ecoute sur l'IP interne du conteneur -->
+    <param name="rtp-ip" value="$${local_ip_v4}"/>
+    <!-- sip-ip=0.0.0.0 : lie le socket SIP sur toutes les interfaces.
+         Permet à FreeSWITCH (hostNetwork, IP 172.18.0.3) d'envoyer des paquets
+         vers les pods K8s (10.42.0.x) via le bridge cni0 sans conflit de source. -->
+    <param name="sip-ip" value="0.0.0.0"/>
+    <!-- ext-sip-ip/ext-rtp-ip : IP annoncée dans SDP/Contact/Via vers le navigateur.
+         $${local_ip_v4} = 172.18.0.3 (IP Docker bridge du node k3d). -->
+    <param name="ext-rtp-ip" value="$${local_ip_v4}"/>
+    <param name="ext-sip-ip" value="$${local_ip_v4}"/>
+    <!-- Accepter les candidats ICE de tous les ranges RFC1918 (10.x, 172.16.x,
+         192.168.x) et loopback. localnet.auto est limite au reseau Docker
+         (172.19.x.x) et rejette les IPs LAN Windows -> Incompatible SDP.
+         L'ACL rfc1918-all est definie dans autoload_configs/acl.conf.xml -->
+    <param name="apply-candidate-acl" value="rfc1918-all"/>
+    <param name="nonce-ttl" value="60"/>
+    <param name="auth-calls" value="true"/>
+    <!-- Trust calls from Kamailio (Docker internal network 172.16/12) without
+         SIP authentication. Browsers register with Kamailio, not FreeSWITCH,
+         so their INVITEs arrive already authenticated by Kamailio. -->
+    <param name="apply-inbound-acl" value="rfc1918-all"/>
+    <param name="inbound-reg-force-matching-username" value="true"/>
+    <param name="inbound-reg-in-new-thread" value="true"/>
+    <param name="force-register-domain" value="$${domain}"/>
+    <param name="force-register-db-domain" value="$${domain}"/>
+    <param name="force-subscription-domain" value="$${domain}"/>
+    <param name="ws-binding" value="0.0.0.0:5066"/>
+    <param name="wss-binding" value="0.0.0.0:7443"/>
+  </settings>
+</profile>

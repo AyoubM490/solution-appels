@@ -12,7 +12,9 @@
         <action application="set" data="execute_on_answer=record_session ${rec_file}"/>
         <!-- Bridge via Kamailio so it routes to the registered WebSocket extension.
              Extensions now register with Kamailio (Phase 2), not FreeSWITCH directly. -->
-        <action application="bridge" data="sofia/internal/sip:${destination_number}@kamailio:5080;transport=tcp"/>
+        <!-- kamailio-direct = headless service → résout vers le pod IP (contourne le ClusterIP k3d inaccessible depuis hostNetwork).
+             FQDN obligatoire : sofia n'applique pas les search domains de resolv.conf. -->
+        <action application="bridge" data="sofia/internal/sip:${destination_number}@kamailio-direct.calls.svc.cluster.local:5080;transport=udp"/>
       </condition>
     </extension>
   </context>

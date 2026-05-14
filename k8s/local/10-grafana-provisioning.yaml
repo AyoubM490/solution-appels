@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning
+  namespace: calls
+data:
+  # ── datasources/prometheus.yml ────────────────────────────────────────────
+  datasources-prometheus.yml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus.calls.svc.cluster.local:9090
+        isDefault: true
+        editable: false
+        jsonData:
+          timeInterval: "15s"
+
+  # ── dashboards/dashboards.yml ─────────────────────────────────────────────
+  dashboards-dashboards.yml: |
+    apiVersion: 1
+    providers:
+      - name: 'Calls App'
+        orgId: 1
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        allowUiUpdates: true
+        options:
+          path: /etc/grafana/provisioning/dashboards
+
+  # ── dashboards/calls.json ─────────────────────────────────────────────────
+  calls.json: |
+    {
+      "id": null,
+      "uid": "calls-app-main",
+      "title": "Solution Appels — K8s Local",
+      "tags": ["calls", "sip", "k8s"],
+      "timezone": "browser",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "30s",
+      "time": { "from": "now-1h", "to": "now" },
+      "panels": [
+        {
+          "id": 1, "type": "stat", "title": "Utilisateurs inscrits",
+          "gridPos": { "x": 0, "y": 0, "w": 4, "h": 4 },
+          "targets": [{ "datasource": "Prometheus", "expr": "calls_users_total", "legendFormat": "Users" }],
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "value": null, "color": "green" }, { "value": 9000, "color": "red" }] } } }
+        },
+        {
+          "id": 2, "type": "stat", "title": "Extensions disponibles",
+          "gridPos": { "x": 4, "y": 0, "w": 4, "h": 4 },
+          "targets": [{ "datasource": "Prometheus", "expr": "calls_extensions_available", "legendFormat": "Free" }],
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "value": null, "color": "red" }, { "value": 1000, "color": "yellow" }, { "value": 5000, "color": "green" }] } } }
+        },
+        {
+          "id": 3, "type": "stat", "title": "Connexions SIP (1h)",
+          "gridPos": { "x": 8, "y": 0, "w": 4, "h": 4 },
+          "targets": [{ "datasource": "Prometheus", "expr": "increase(calls_session_requests_total{status=\"success\"}[1h])", "legendFormat": "Sessions" }],
+          "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" }, "decimals": 0 } }
+        },
+        {
+          "id": 4, "type": "timeseries", "title": "Requêtes HTTP / s",
+          "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+          "targets": [{ "datasource": "Prometheus", "expr": "sum(rate(calls_http_requests_total[1m])) by (route)", "legendFormat": "{{route}}" }],
+          "fieldConfig": { "defaults": { "unit": "reqps" } }
+        },
+        {
+          "id": 5, "type": "timeseries", "title": "Latence API p95",
+          "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+          "targets": [{ "datasource": "Prometheus", "expr": "histogram_quantile(0.95, sum(rate(calls_http_request_duration_seconds_bucket[1m])) by (le, route))", "legendFormat": "p95 {{route}}" }],
+          "fieldConfig": { "defaults": { "unit": "s" } }
+        },
+        {
+          "id": 6, "type": "timeseries", "title": "Mémoire heap Node.js",
+          "gridPos": { "x": 0, "y": 12, "w": 12, "h": 6 },
+          "targets": [
+            { "datasource": "Prometheus", "expr": "calls_node_nodejs_heap_size_used_bytes / 1024 / 1024", "legendFormat": "Heap utilisé (MB)" },
+            { "datasource": "Prometheus", "expr": "calls_node_nodejs_heap_size_total_bytes / 1024 / 1024", "legendFormat": "Heap total (MB)" }
+          ],
+          "fieldConfig": { "defaults": { "unit": "short" } }
+        },
+        {
+          "id": 7, "type": "timeseries", "title": "Erreurs",
+          "gridPos": { "x": 12, "y": 12, "w": 12, "h": 6 },
+          "targets": [
+            { "datasource": "Prometheus", "expr": "rate(calls_registration_attempts_total{status=\"error\"}[5m])", "legendFormat": "Erreurs inscription" },
+            { "datasource": "Prometheus", "expr": "rate(calls_session_requests_total{status=\"error\"}[5m])", "legendFormat": "Erreurs session" }
+          ],
+          "fieldConfig": { "defaults": { "unit": "cps" } }
+        }
+      ]
+    }

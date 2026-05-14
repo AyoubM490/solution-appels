@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kamailio
+  namespace: calls
+spec:
+  replicas: 1
+  # hostNetwork + ports fixes ⇒ impossible de faire un rolling update
+  # (les 2 pods se battraient pour 5080/5088). Recreate kill l'ancien d'abord.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kamailio
+  template:
+    metadata:
+      labels:
+        app: kamailio
+    spec:
+      # hostNetwork: true permet à Kamailio d'être sur la même IP que FreeSWITCH (172.18.0.3)
+      # Le B-leg FreeSWITCH → Kamailio devient du trafic LOCAL (172.18.0.3:5062 → 172.18.0.3:5080)
+      # ce qui contourne le problème de routage cross-interface dans k3d
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: kamailio
+          image: calls-kamailio:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: sip-tcp
+              containerPort: 5080
+              protocol: TCP
+            - name: sip-udp
+              containerPort: 5080
+              protocol: UDP
+            - name: sip-ws
+              containerPort: 5088
+              protocol: TCP
+          # Monter la config K8s (domaine localhost) par-dessus celle de l'image
+          volumeMounts:
+            - name: kamailio-cfg
+              mountPath: /etc/kamailio/kamailio.cfg
+              subPath: kamailio.cfg
+          resources:
+            requests: { memory: "64Mi",  cpu: "100m" }
+            limits:   { memory: "256Mi", cpu: "1000m" }
+      volumes:
+        - name: kamailio-cfg
+          configMap:
+            name: kamailio-cfg
+---
+# Service ClusterIP interne (utilisé par NGINX/navigateurs via WebSocket)
+apiVersion: v1
+kind: Service
+metadata:
+  name: kamailio
+  namespace: calls
+spec:
+  selector:
+    app: kamailio
+  ports:
+    - name: sip-tcp
+      port: 5080
+      protocol: TCP
+    - name: sip-udp
+      port: 5080
+      protocol: UDP
+    - name: sip-ws
+      port: 5088
+      protocol: TCP
+---
+# Service headless (DNS retourne le pod IP directement, sans ClusterIP virtuel)
+# Utilisé par FreeSWITCH (hostNetwork=true) qui ne peut pas atteindre les ClusterIPs k3d
+apiVersion: v1
+kind: Service
+metadata:
+  name: kamailio-direct
+  namespace: calls
+spec:
+  clusterIP: None
+  selector:
+    app: kamailio
+  ports:
+    - name: sip-udp
+      port: 5080
+      protocol: UDP
+    - name: sip-tcp
+      port: 5080
+      protocol: TCP

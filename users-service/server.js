@@ -2,6 +2,76 @@ const express    = require("express");
 const crypto     = require("crypto");
 const { Pool }   = require("pg");
 const { createClient } = require("redis");
+const promClient = require("prom-client");
+
+// ── Prometheus ───────────────────────────────────────────────────────────────
+
+const registry = new promClient.Registry();
+promClient.collectDefaultMetrics({ register: registry, prefix: "calls_node_" });
+
+// Métriques métier
+const httpRequestsTotal = new promClient.Counter({
+  name: "calls_http_requests_total",
+  help: "Nombre total de requêtes HTTP",
+  labelNames: ["method", "route", "status"],
+  registers: [registry],
+});
+
+const httpRequestDuration = new promClient.Histogram({
+  name: "calls_http_request_duration_seconds",
+  help: "Durée des requêtes HTTP en secondes",
+  labelNames: ["method", "route"],
+  buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5],
+  registers: [registry],
+});
+
+const usersTotal = new promClient.Gauge({
+  name: "calls_users_total",
+  help: "Nombre d'utilisateurs inscrits et activés",
+  registers: [registry],
+});
+
+const extensionsAvailable = new promClient.Gauge({
+  name: "calls_extensions_available",
+  help: "Extensions libres restantes dans le pool",
+  registers: [registry],
+});
+
+const registrationAttempts = new promClient.Counter({
+  name: "calls_registration_attempts_total",
+  help: "Tentatives d'inscription (succès + erreurs)",
+  labelNames: ["status"],
+  registers: [registry],
+});
+
+const sessionRequests = new promClient.Counter({
+  name: "calls_session_requests_total",
+  help: "Requêtes de session SIP (connexions utilisateurs)",
+  labelNames: ["status"],
+  registers: [registry],
+});
+
+// Middleware de mesure des requêtes HTTP
+function metricsMiddleware(req, res, next) {
+  const end = httpRequestDuration.startTimer({ method: req.method, route: req.path });
+  res.on("finish", () => {
+    httpRequestsTotal.inc({ method: req.method, route: req.path, status: res.statusCode });
+    end();
+  });
+  next();
+}
+
+// Rafraîchir les jauges toutes les 30 s (sans bloquer le démarrage)
+async function refreshGauges() {
+  try {
+    const [usersRes, poolRes] = await Promise.all([
+      db.query("SELECT count(*) FROM users WHERE enabled = true"),
+      db.query("SELECT count(*) FROM extension_pool WHERE allocated = false"),
+    ]);
+    usersTotal.set(parseInt(usersRes.rows[0].count, 10));
+    extensionsAvailable.set(parseInt(poolRes.rows[0].count, 10));
+  } catch { /* silencieux au démarrage si la DB n'est pas prête */ }
+}
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
@@ -170,6 +240,7 @@ function buildUserXml(user, domain) {
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false })); // pour mod_xml_curl (POST form-encoded)
+app.use(metricsMiddleware);
 
 // ── Inscription ──────────────────────────────────────────────────────────────
 
@@ -199,10 +270,12 @@ app.post("/api/users/register", async (req, res) => {
       redisClient.del(`user:xml:${extension}:${SIP_DOMAIN}`).catch(() => {});
     }
 
+    registrationAttempts.inc({ status: "success" });
     console.log(`[register] ${displayName} → extension ${extension}`);
     res.json({ display_name: displayName, extension });
 
   } catch (err) {
+    registrationAttempts.inc({ status: "error" });
     console.error("[register] Erreur :", err.message);
     res.status(500).json({ error: err.message });
   }
@@ -257,12 +330,13 @@ app.post("/api/users/session", async (req, res) => {
     const { extension, sip_password_enc, display_name } = result.rows[0];
     const sipPassword = decrypt(sip_password_enc);
 
-    // Mettre à jour last_seen_at
     db.query("UPDATE users SET last_seen_at = NOW() WHERE id = $1", [userId]).catch(() => {});
 
+    sessionRequests.inc({ status: "success" });
     res.json({ extension, sip_password: sipPassword, display_name });
 
   } catch (err) {
+    sessionRequests.inc({ status: "error" });
     console.error("[session] Erreur :", err.message);
     res.status(500).json({ error: err.message });
   }
@@ -327,14 +401,26 @@ app.get("/health", async (_req, res) => {
   }
 });
 
+// ── Métriques Prometheus (/metrics) ──────────────────────────────────────────
+
+app.get("/metrics", async (_req, res) => {
+  await refreshGauges();
+  res.set("Content-Type", registry.contentType);
+  res.end(await registry.metrics());
+});
+
 // ── Démarrage ────────────────────────────────────────────────────────────────
 
 Promise.all([waitForDb(), connectRedis()])
   .then(() => {
+    // Rafraîchir les jauges toutes les 30 s
+    setInterval(refreshGauges, 30_000);
+
     app.listen(PORT, () => {
       console.log(`[users-service] Écoute sur http://0.0.0.0:${PORT}`);
       console.log(`[users-service] SIP domain : ${SIP_DOMAIN}`);
       console.log(`[users-service] Redis : ${redisClient.isReady ? "actif" : "désactivé"}`);
+      console.log(`[users-service] Métriques Prometheus : http://0.0.0.0:${PORT}/metrics`);
     });
   })
   .catch(err => {

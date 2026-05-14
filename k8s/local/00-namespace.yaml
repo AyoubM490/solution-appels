@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: calls
+  labels:
+    app.kubernetes.io/part-of: solution-appels
+    environment: local

@@ -1,0 +1,155 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: freeswitch
+  namespace: calls
+  labels:
+    app: freeswitch
+spec:
+  # Réplicas initiaux — l'HPA ajustera automatiquement selon la charge
+  replicas: 3
+  selector:
+    matchLabels:
+      app: freeswitch
+  strategy:
+    # RollingUpdate conserve la continuité des appels en cours
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge:        1
+      maxUnavailable:  0   # Jamais 0 instance disponible
+  template:
+    metadata:
+      labels:
+        app: freeswitch
+    spec:
+      # hostNetwork requis pour que les ports RTP UDP atteignent les clients sans NAT
+      # En production, utiliser un NodePort ou MetalLB pour les ports UDP RTP.
+      hostNetwork: false
+      containers:
+        - name: freeswitch
+          image: calls-freeswitch:latest   # Image construite depuis ./freeswitch/Dockerfile
+          ports:
+            - name: sip-tcp
+              containerPort: 5062
+              protocol: TCP
+            - name: sip-udp
+              containerPort: 5062
+              protocol: UDP
+            - name: sip-ws
+              containerPort: 5066
+              protocol: TCP
+          env:
+            - name: SIP_DOMAIN
+              value: "sip.example.com"   # À adapter
+            # Production : plages RTP larges (4 000 ports = 2 000 appels par pod)
+            - name: RTP_START_PORT
+              value: "16384"
+            - name: RTP_END_PORT
+              value: "20383"
+          livenessProbe:
+            exec:
+              command: ["fs_cli", "-x", "status"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: 5062
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - name: recordings
+              mountPath: /var/lib/freeswitch/recordings
+          resources:
+            requests:
+              cpu:    1000m
+              memory: 1Gi
+            limits:
+              cpu:    4000m
+              memory: 4Gi
+      volumes:
+        - name: recordings
+          # En local : PVC pour enregistrements persistants
+          # En production cloud : remplacer par un PVC ReadWriteMany (NFS, EFS…)
+          # ou activer l'upload S3 (Phase 3.3 complète avec MinIO)
+          persistentVolumeClaim:
+            claimName: recordings-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: freeswitch
+  namespace: calls
+spec:
+  selector:
+    app: freeswitch
+  ports:
+    - name: sip-tcp
+      port: 5062
+      protocol: TCP
+    - name: sip-udp
+      port: 5062
+      protocol: UDP
+    - name: sip-ws
+      port: 5066
+      protocol: TCP
+---
+# PVC pour les enregistrements locaux (3.3 — stockage local)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: recordings-pvc
+  namespace: calls
+spec:
+  accessModes:
+    - ReadWriteMany   # Partagé entre tous les pods FreeSWITCH
+  resources:
+    requests:
+      storage: 100Gi
+  # storageClassName: standard   # Décommenter et adapter selon le cluster
+---
+# ── 3.1 — HorizontalPodAutoscaler FreeSWITCH ─────────────────────────────────
+# Scale sur le CPU ET sur la métrique custom freeswitch_active_calls.
+# Prérequis : prometheus-adapter installé dans le cluster avec la règle
+# qui expose "freeswitch_active_calls" comme custom.metrics.k8s.io.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: freeswitch-hpa
+  namespace: calls
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: freeswitch
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    # Métrique principale : appels actifs par pod
+    - type: Pods
+      pods:
+        metric:
+          name: freeswitch_active_calls
+        target:
+          type: AverageValue
+          averageValue: "120"   # Scale up si > 120 appels/pod
+    # Métrique de sécurité : CPU
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 15   # +2 pods toutes les 15 s en cas de pic
+    scaleDown:
+      stabilizationWindowSeconds: 300  # Attendre 5 min avant de réduire
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60   # -1 pod/min maximum

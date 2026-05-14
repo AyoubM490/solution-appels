@@ -1,0 +1,66 @@
+# ── 3.2 RTPEngine — Media proxy haute capacité ───────────────────────────────
+# 1 instance RTPEngine = 50 000+ sessions simultanées.
+# En production, utiliser hostNetwork: true pour éviter le double-NAT sur les ports UDP RTP.
+# Prérequis : un nœud dédié avec les ports 30000-50000/UDP ouverts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rtpengine
+  namespace: calls
+  labels:
+    app: rtpengine
+spec:
+  replicas: 2   # 2 instances pour la HA (Kamailio round-robin)
+  selector:
+    matchLabels:
+      app: rtpengine
+  template:
+    metadata:
+      labels:
+        app: rtpengine
+    spec:
+      # hostNetwork requis pour que RTPEngine voie les vraies IPs source des clients
+      # et puisse gérer ICE/DTLS sans double-NAT.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: rtpengine
+          image: fonoster/rtpengine:latest
+          command:
+            - rtpengine
+            - "--listen-ng=0.0.0.0:2223"
+            - "--port-min=30000"
+            - "--port-max=50000"   # 20 000 ports = 10 000 sessions par instance
+            - "--log-level=4"
+            - "--foreground"
+            - "--delete-delay=0"
+          ports:
+            - name: ng-ctrl
+              containerPort: 2223
+              protocol: UDP
+          resources:
+            requests:
+              cpu:    500m
+              memory: 512Mi
+            limits:
+              cpu:    2000m
+              memory: 2Gi
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "echo 'd' | nc -u -w1 127.0.0.1 2223 || true"]
+            initialDelaySeconds: 10
+            periodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rtpengine
+  namespace: calls
+spec:
+  selector:
+    app: rtpengine
+  ports:
+    - name: ng-ctrl
+      port: 2223
+      protocol: UDP
+  clusterIP: None   # Headless — Kamailio se connecte directement aux pods

@@ -1,0 +1,427 @@
+# ── ConfigMap : init SQL (modifié pour K8s — service freeswitch au lieu de freeswitch-1/2)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init-sql
+  namespace: calls
+data:
+  init.sql: |
+    CREATE TABLE users (
+      id                BIGSERIAL    PRIMARY KEY,
+      extension         VARCHAR(10)  NOT NULL UNIQUE,
+      ha1_hash          CHAR(32)     NOT NULL,
+      sip_password_enc  TEXT         NOT NULL,
+      display_name      VARCHAR(100) NOT NULL,
+      enabled           BOOLEAN      DEFAULT true,
+      created_at        TIMESTAMP    DEFAULT NOW(),
+      last_seen_at      TIMESTAMP
+    );
+    CREATE INDEX idx_users_extension    ON users(extension);
+    CREATE INDEX idx_users_display_name ON users(lower(display_name));
+
+    CREATE TABLE extension_pool (
+      extension    VARCHAR(10) PRIMARY KEY,
+      allocated    BOOLEAN     DEFAULT false,
+      allocated_at TIMESTAMP
+    );
+    INSERT INTO extension_pool (extension)
+    SELECT generate_series(1000, 99999)::text;
+
+    CREATE TABLE version (
+      table_name    VARCHAR(32) NOT NULL,
+      table_version SMALLINT    NOT NULL DEFAULT 0,
+      CONSTRAINT version_table_name_idx UNIQUE (table_name)
+    );
+    INSERT INTO version (table_name, table_version) VALUES ('dispatcher', 4);
+    INSERT INTO version (table_name, table_version) VALUES ('location',   9);
+    INSERT INTO version (table_name, table_version) VALUES ('location_attrs', 1);
+    INSERT INTO version (table_name, table_version) VALUES ('users',      7);
+
+    CREATE TABLE dispatcher (
+      id          SERIAL       PRIMARY KEY,
+      setid       INTEGER      NOT NULL DEFAULT 1,
+      destination VARCHAR(255) NOT NULL,
+      flags       INTEGER      NOT NULL DEFAULT 0,
+      priority    INTEGER      NOT NULL DEFAULT 10,
+      attrs       VARCHAR(128) DEFAULT '',
+      description VARCHAR(255) DEFAULT ''
+    );
+    -- En K8s, le service FreeSWITCH s'appelle "freeswitch" (pas freeswitch-1/2)
+    INSERT INTO dispatcher (setid, destination, flags, priority, description)
+    VALUES (1, 'sip:freeswitch:5062;transport=tcp', 0, 10, 'FreeSWITCH K8s local');
+---
+# ── ConfigMap : nginx.conf
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: calls
+data:
+  nginx.conf: |
+    worker_processes auto;
+    error_log /var/log/nginx/error.log warn;
+    pid       /var/run/nginx.pid;
+
+    events {
+        worker_connections 1024;
+        multi_accept on;
+    }
+
+    http {
+        include       /etc/nginx/mime.types;
+        default_type  application/octet-stream;
+        sendfile      on;
+        keepalive_timeout 65;
+
+        resolver kube-dns.kube-system.svc.cluster.local valid=10s ipv6=off;
+        resolver_timeout 5s;
+
+        server {
+            listen 5066;
+            location / {
+                set $kamailio_ws "kamailio.calls.svc.cluster.local:5088";
+                proxy_pass         http://$kamailio_ws;
+                proxy_http_version 1.1;
+                proxy_set_header   Upgrade    $http_upgrade;
+                proxy_set_header   Connection "Upgrade";
+                proxy_set_header   Host       $host;
+                proxy_set_header   X-Real-IP  $remote_addr;
+                proxy_read_timeout    3600s;
+                proxy_send_timeout    3600s;
+                proxy_connect_timeout 10s;
+            }
+        }
+
+        server {
+            listen 80;
+            location / {
+                set $web_backend "web.calls.svc.cluster.local:3000";
+                proxy_pass         http://$web_backend;
+                proxy_http_version 1.1;
+                proxy_set_header   Host      $host;
+                proxy_set_header   X-Real-IP $remote_addr;
+                proxy_read_timeout 60s;
+            }
+            location /api/ {
+                set $users_backend "users-service.calls.svc.cluster.local:3001";
+                proxy_pass         http://$users_backend;
+                proxy_http_version 1.1;
+                proxy_set_header   Host      $host;
+                proxy_set_header   X-Real-IP $remote_addr;
+            }
+            location /nginx-health {
+                return 200 "ok\n";
+                add_header Content-Type text/plain;
+            }
+        }
+    }
+---
+# ── ConfigMap : kamailio.cfg (domaine SIP = localhost pour K8s local)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kamailio-cfg
+  namespace: calls
+data:
+  kamailio.cfg: |
+    #!KAMAILIO
+    debug=2
+    log_stderror=yes
+    log_facility=LOG_LOCAL0
+    fork=yes
+    children=4
+
+    listen=udp:0.0.0.0:5080
+    listen=tcp:0.0.0.0:5080
+    listen=tcp:0.0.0.0:5088
+
+    tcp_accept_no_cl=yes
+    tcp_connection_lifetime=3605
+    tcp_max_connections=4096
+
+    mpath "/usr/lib/x86_64-linux-gnu/kamailio/modules"
+
+    loadmodule "db_postgres.so"
+    loadmodule "sl.so"
+    loadmodule "tm.so"
+    loadmodule "tmx.so"
+    loadmodule "rr.so"
+    loadmodule "pv.so"
+    loadmodule "maxfwd.so"
+    loadmodule "textops.so"
+    loadmodule "siputils.so"
+    loadmodule "xlog.so"
+    loadmodule "sanity.so"
+    loadmodule "ctl.so"
+    loadmodule "usrloc.so"
+    loadmodule "registrar.so"
+    loadmodule "auth.so"
+    loadmodule "auth_db.so"
+    loadmodule "dispatcher.so"
+    loadmodule "nathelper.so"
+    loadmodule "path.so"
+    loadmodule "xhttp.so"
+    loadmodule "websocket.so"
+
+    modparam("usrloc", "db_url", "postgres://calls:calls_secret@pgbouncer:5432/calls")
+    modparam("usrloc", "db_mode", 0)
+    modparam("usrloc", "use_domain", 0)
+
+    modparam("auth_db", "db_url", "postgres://calls:calls_secret@pgbouncer:5432/calls")
+    modparam("auth_db", "calculate_ha1", 0)
+    modparam("auth_db", "password_column", "ha1_hash")
+    modparam("auth_db", "user_column", "extension")
+    modparam("auth_db", "use_domain", 0)
+
+    modparam("dispatcher", "db_url", "postgres://calls:calls_secret@pgbouncer:5432/calls")
+    modparam("dispatcher", "table_name", "dispatcher")
+    modparam("dispatcher", "ds_ping_method", "")
+    modparam("dispatcher", "ds_ping_interval", 0)
+    modparam("dispatcher", "ds_probing_mode", 0)
+
+    modparam("websocket", "keepalive_mechanism", 1)
+    modparam("websocket", "keepalive_timeout", 180)
+    modparam("websocket", "keepalive_interval", 30)
+    modparam("nathelper", "natping_interval", 0)
+    modparam("rr", "enable_full_lr", 1)
+    modparam("rr", "append_fromtag", 1)
+
+    # Path: indispensable pour pouvoir router les in-dialog requests (BYE, ACK,
+    # re-INVITE) sortants vers une connexion WebSocket. Sans use_path=1 +
+    # add_path_received() au REGISTER, le BYE de FreeSWITCH vers le navigateur
+    # tente d'aller en UDP vers "10.42.x:<source-port>" → drop.
+    modparam("registrar", "use_path", 1)
+    modparam("registrar", "path_mode", 0)
+
+    request_route {
+        xlog("L_WARN", "[$rm] de $si:$sp vers $ru (Rp=$Rp totag=$tt)\n");
+        if (!mf_process_maxfwd_header("10")) {
+            sl_send_reply("483", "Too Many Hops");
+            exit;
+        }
+        if ($rm == "CANCEL") {
+            if (t_check_trans()) t_relay();
+            exit;
+        }
+        if (!sanity_check("1511", "7")) {
+            xlog("L_WARN", "Invalid SIP from $si - dropped\n");
+            exit;
+        }
+        force_rport();
+        if (nat_uac_test("3")) fix_nated_contact();
+
+        # In-dialog requests (BYE, ACK avec totag, re-INVITE, UPDATE…).
+        # loose_route() consomme les Route headers du dialogue. Ensuite, pour
+        # les requêtes venant de FreeSWITCH (port 5080) destinées au navigateur,
+        # lookup("location") remappe le R-URI vers le contact WebSocket réel
+        # (avec Path) — sinon le BYE/ACK part en UDP vers nginx:<port WS>.
+        # On NE PAS faire lookup pour les requêtes venant du navigateur (5088) :
+        # leur R-URI pointe déjà sur FS et lookup les détournerait par erreur.
+        if (has_totag()) {
+            if (loose_route()) {
+                if ($Rp == 5080 && ($rm == "BYE" || $rm == "INVITE" || $rm == "UPDATE" || $rm == "ACK")) {
+                    lookup("location");
+                }
+                route(RELAY);
+            } else {
+                sl_send_reply("404", "Not Here");
+            }
+            exit;
+        }
+        if ($rm != "REGISTER" && $rm != "MESSAGE") record_route();
+
+        if ($rm == "REGISTER") {
+            route(REGISTER);
+        } else if ($rm == "INVITE") {
+            route(INVITE);
+        } else if ($rm == "OPTIONS") {
+            sl_send_reply("200", "OK");
+            exit;
+        } else {
+            sl_send_reply("501", "Not Implemented");
+            exit;
+        }
+    }
+
+    route[REGISTER] {
+        # Domaine SIP = localhost en K8s local
+        if (!www_authorize("localhost", "users")) {
+            www_challenge("localhost", "0");
+            exit;
+        }
+        # Sauve le chemin WebSocket dans usrloc (Path) pour pouvoir router
+        # les BYE/INVITE in-dialog dans le bon tunnel ws plus tard.
+        if ($proto == "ws" || $proto == "wss") {
+            add_path_received();
+        }
+        if (!save("location")) {
+            sl_reply_error();
+        }
+        exit;
+    }
+
+    route[INVITE] {
+        xlog("L_WARN", "INVITE recu: Rp=$Rp si=$si sp=$sp ru=$ru\n");
+        # WebSocket (5088) = navigateur → FreeSWITCH via dispatcher
+        if ($Rp == 5088) {
+            if (!ds_select_dst("1", "4")) {
+                sl_send_reply("503", "Service Unavailable");
+                exit;
+            }
+            route(RELAY);
+            exit;
+        }
+        # Tout autre port (5080 TCP/UDP) = FreeSWITCH → utilisateur enregistré
+        if (lookup("location")) {
+            route(RELAY);
+        } else {
+            sl_send_reply("404", "User Not Found");
+        }
+        exit;
+    }
+
+    route[RELAY] {
+        if (!t_relay()) sl_reply_error();
+        exit;
+    }
+
+    event_route[websocket:closed] {
+        xlog("L_INFO", "WebSocket closed $si:$sp\n");
+    }
+
+    event_route[xhttp:request] {
+        if ($hdr(Upgrade) =~ "websocket" && $hdr(Connection) =~ "Upgrade") {
+            if (!ws_handle_handshake()) {
+                xhttp_reply("400", "Bad Request", "text/plain", "WebSocket handshake failed\n");
+            }
+            exit;
+        }
+        xhttp_reply("200", "OK", "text/plain", "Kamailio K8s local OK\n");
+    }
+---
+# ── ConfigMap : dialplan FreeSWITCH (K8s local)
+# Override le dialplan baked dans l'image calls-freeswitch:local.
+# Pointe sur "kamailio-direct" (service headless → IP de pod) au lieu de
+# "kamailio" (ClusterIP) : indispensable car FreeSWITCH est en hostNetwork
+# et ne peut pas atteindre les ClusterIPs k3d.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: freeswitch-dialplan
+  namespace: calls
+data:
+  default.xml: |
+    <include>
+      <context name="default">
+        <extension name="local-users">
+          <condition field="destination_number" expression="^\d{4,6}$">
+            <action application="set" data="media_webrtc=true"/>
+            <action application="export" data="media_webrtc=true"/>
+            <action application="set" data="record_stereo=true"/>
+            <action application="set" data="rec_file=$${recordings_dir}/${strftime(%Y-%m-%d)}/${caller_id_number}_to_${destination_number}_${uuid}.wav"/>
+            <action application="set" data="execute_on_answer=record_session ${rec_file}"/>
+            <!-- kamailio-direct = service headless → IP de pod (hostNetwork OK).
+                 FQDN obligatoire : sofia n'applique pas les search domains de resolv.conf -->
+            <action application="bridge" data="sofia/internal/sip:${destination_number}@kamailio-direct.calls.svc.cluster.local:5080;transport=udp"/>
+          </condition>
+        </extension>
+      </context>
+    </include>
+---
+# ── ConfigMap : sip_profiles/internal.xml (override)
+# Force ext-rtp-ip / ext-sip-ip à utiliser $${external_*_ip} (= HOST_IP)
+# rendu dans vars.xml par l'initContainer. Sans ça le Contact FreeSWITCH
+# = 127.0.0.1 → les BYE in-dialog se perdent dans la loopback Kamailio.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: freeswitch-internal-profile
+  namespace: calls
+data:
+  internal.xml: |
+    <profile name="internal">
+      <aliases>
+        <alias name="default"/>
+      </aliases>
+      <domains>
+        <domain name="all" alias="true" parse="false"/>
+      </domains>
+      <settings>
+        <param name="debug" value="1"/>
+        <param name="sip-trace" value="no"/>
+        <param name="sip-port" value="5062"/>
+        <param name="dialplan" value="XML"/>
+        <param name="context" value="default"/>
+        <param name="dtmf-duration" value="2000"/>
+        <param name="inbound-codec-prefs" value="OPUS,G722,PCMU,PCMA"/>
+        <param name="outbound-codec-prefs" value="OPUS,G722,PCMU,PCMA"/>
+        <param name="inbound-late-negotiation" value="true"/>
+        <param name="inbound-zrtp-passthru" value="true"/>
+        <param name="rtp-secure-media" value="optional"/>
+        <param name="tls-cert-dir" value="/etc/freeswitch/tls"/>
+        <param name="aggressive-nat-detection" value="true"/>
+        <param name="rtp-ip" value="$${local_ip_v4}"/>
+        <param name="sip-ip" value="$${local_ip_v4}"/>
+        <param name="ext-rtp-ip" value="$${external_rtp_ip}"/>
+        <param name="ext-sip-ip" value="$${external_sip_ip}"/>
+        <param name="apply-candidate-acl" value="rfc1918-all"/>
+        <param name="nonce-ttl" value="60"/>
+        <param name="auth-calls" value="true"/>
+        <param name="apply-inbound-acl" value="rfc1918-all"/>
+        <param name="inbound-reg-force-matching-username" value="true"/>
+        <param name="inbound-reg-in-new-thread" value="true"/>
+        <param name="force-register-domain" value="$${domain}"/>
+        <param name="force-register-db-domain" value="$${domain}"/>
+        <param name="force-subscription-domain" value="$${domain}"/>
+        <param name="ws-binding" value="0.0.0.0:5066"/>
+        <param name="wss-binding" value="0.0.0.0:7443"/>
+      </settings>
+    </profile>
+---
+# ── ConfigMap : prometheus.yml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: calls
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval:     15s
+      evaluation_interval: 15s
+
+    scrape_configs:
+      - job_name: 'prometheus'
+        static_configs:
+          - targets: ['localhost:9090']
+
+      - job_name: 'users-service'
+        metrics_path: '/metrics'
+        static_configs:
+          - targets: ['users-service.calls.svc.cluster.local:3001']
+        scrape_interval: 10s
+
+      - job_name: 'web-app'
+        metrics_path: '/health'
+        static_configs:
+          - targets: ['web.calls.svc.cluster.local:3000']
+
+      # Découverte automatique des pods annotés prometheus.io/scrape: "true"
+      - job_name: 'k8s-pods'
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [calls]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
