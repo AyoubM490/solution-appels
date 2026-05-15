@@ -1,0 +1,557 @@
+\documentclass[11pt,a4paper]{article}
+% ── Préambule commun aux rapports — solution-appels ─────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,fit,backgrounds}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{cprimary}{HTML}{0F4C81}
+\definecolor{caccent}{HTML}{C84B31}
+\definecolor{cmuted}{HTML}{6C757D}
+\definecolor{cbg}{HTML}{F8F9FA}
+\definecolor{ccode}{HTML}{1E1E2E}
+\definecolor{ckey}{HTML}{D7BA7D}
+\definecolor{cstr}{HTML}{CE9178}
+\definecolor{ccmt}{HTML}{6A9955}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=cprimary,
+    urlcolor=caccent,
+    citecolor=cprimary,
+    pdfborder={0 0 0}
+}
+
+\titleformat{\section}{\Large\bfseries\color{cprimary}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{cprimary!85!black}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{cmuted}}{\thesubsubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
+\fancyhead[R]{\small solution-appels}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\lstdefinelanguage{yamlx}{
+    keywords={apiVersion,kind,metadata,spec,name,namespace,replicas,selector,template,containers,image,ports,env,volumeMounts,volumes,configMap,hostPath,strategy,type,services,build,context,dockerfile,image,restart,depends_on,environment,ports,volumes,healthcheck,networks},
+    keywordstyle=\color{ckey}\bfseries,
+    sensitive=true,
+    morecomment=[l]{\#},
+    commentstyle=\color{ccmt}\itshape,
+    morestring=[b]",
+    stringstyle=\color{cstr},
+}
+
+\lstdefinestyle{codeblock}{
+    backgroundcolor=\color{ccode},
+    basicstyle=\ttfamily\footnotesize\color{white},
+    commentstyle=\color{ccmt}\itshape,
+    keywordstyle=\color{ckey}\bfseries,
+    numbers=left,
+    numberstyle=\tiny\color{cmuted},
+    stepnumber=1,
+    numbersep=8pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    breaklines=true,
+    breakatwhitespace=true,
+    captionpos=b,
+    frame=single,
+    rulecolor=\color{ccode},
+    framesep=4pt,
+}
+
+\lstdefinestyle{inlineblock}{
+    backgroundcolor=\color{cbg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{cprimary}\bfseries,
+    commentstyle=\color{cmuted}\itshape,
+    stringstyle=\color{caccent},
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=true,
+    frame=leftline,
+    rulecolor=\color{cprimary},
+    xleftmargin=10pt,
+    framesep=6pt,
+}
+
+\lstset{style=codeblock}
+
+\newcommand{\info}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{cbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{cprimary}Info :} #1}}%
+    \end{minipage}\end{center}}
+
+\newcommand{\warn}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{caccent!15}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{caccent}Attention :} #1}}%
+    \end{minipage}\end{center}}
+
+% Styles TikZ
+\tikzset{
+    component/.style={
+        rectangle, rounded corners=3pt, draw=cprimary, thick,
+        fill=white, minimum width=2.5cm, minimum height=1cm,
+        align=center, font=\small\bfseries
+    },
+    db/.style={
+        cylinder, draw=caccent, thick, fill=white, aspect=0.3,
+        shape border rotate=90, minimum width=1.8cm, minimum height=1.4cm,
+        align=center, font=\small\bfseries, text=caccent
+    },
+    user/.style={
+        rectangle, rounded corners=12pt, draw=cmuted, very thick,
+        fill=cbg, minimum width=2cm, minimum height=0.9cm,
+        align=center, font=\small\bfseries\itshape
+    },
+    flow/.style={-{Latex[length=2.5mm]}, thick, draw=cprimary},
+    flowback/.style={-{Latex[length=2.5mm]}, thick, draw=caccent, dashed},
+    boundary/.style={
+        rectangle, rounded corners=6pt, draw=cmuted, dashed,
+        inner sep=10pt, fill=cbg!50
+    },
+    sep/.style={font=\footnotesize\itshape\color{cmuted}, midway, fill=white, inner sep=2pt}
+}
+
+
+\title{\Huge\bfseries\color{cprimary} Évolution de la solution \\[0.4em]
+\Large\mdseries Synthèse des quatre itérations et plan d'intégration dans un système existant}
+\author{\Large Projet : \texttt{solution-appels}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\vspace{0.5em}
+\begin{center}
+\begin{minipage}{0.88\linewidth}
+\textit{\small Ce rapport de synthèse retrace l'évolution du projet \texttt{solution-appels} sur ses quatre itérations Git (\texttt{static-2-personnes}, \texttt{etape1-connextion-automatique}, \texttt{etape2-scalabilite}, \texttt{etape3-scalabilite-k8s}). Au-delà du récit technique, il propose une démarche concrète pour intégrer cette solution dans un système d'information existant — qu'il s'agisse d'un CRM, d'un produit SaaS, d'un back-office métier ou d'une plateforme de service après-vente. Le rapport identifie les surfaces d'intégration (API, événements, IAM, observabilité, données), les patterns d'inclusion progressive et les pré-requis non-fonctionnels (sécurité, performance, conformité).}
+\end{minipage}
+\end{center}
+
+\vspace{1.5em}
+\tableofcontents
+\newpage
+
+% ===========================================================================
+\section{Récapitulatif : quatre itérations, un fil rouge}
+
+\subsection{Frise chronologique des branches}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.4cm and 1.6cm, font=\small]
+    \node[component, fill=cbg, minimum width=3cm, minimum height=1.3cm] (s) {static-2-personnes\\\footnotesize POC viable};
+    \node[component, fill=cbg, minimum width=3cm, minimum height=1.3cm, right=1.6cm of s] (e1) {étape 1\\\footnotesize self-service};
+    \node[component, fill=cbg, minimum width=3cm, minimum height=1.3cm, right=1.6cm of e1] (e2) {étape 2\\\footnotesize scalable};
+    \node[component, fill=cprimary!12, minimum width=3cm, minimum height=1.3cm, right=1.6cm of e2] (e3) {étape 3\\\footnotesize industrialisé};
+
+    \draw[flow, very thick] (s) -- node[sep,above]{+ DB, REST, AES} (e1);
+    \draw[flow, very thick] (e1) -- node[sep,above]{+ Kamailio, NGINX, Redis} (e2);
+    \draw[flow, very thick] (e2) -- node[sep,above]{+ Kubernetes, Observabilité} (e3);
+\end{tikzpicture}
+\captionof{figure}{Chaque étape ajoute un \emph{plan} sans remettre en cause les précédents : annuaire, signalisation distribuée, orchestration.}
+\end{center}
+
+\subsection{Vue comparative}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{3cm}X@{}}
+\toprule
+\textbf{Dimension} & \textbf{Statique} & \textbf{Étape 1} & \textbf{Étape 2} & \textbf{Étape 3}\\
+\midrule
+Utilisateurs            & 2 hardcodés     & Dynamique self-service & Idem & Idem\\
+Persistance             & Aucune          & Postgres        & Postgres + PgBouncer & idem + PVC k8s\\
+Cache                   & --              & --              & Redis            & Redis (Deployment)\\
+Plan signalisation      & FreeSWITCH      & FreeSWITCH      & Kamailio (proxy) & Kamailio (hostNet)\\
+Plan media              & FreeSWITCH      & FreeSWITCH      & 2$\times$ FreeSWITCH (pool) & N$\times$ FreeSWITCH\\
+Frontal HTTP/WS         & Express direct  & Express direct  & NGINX            & NGINX (NodePort)\\
+TLS                     & Non             & Non             & Possible NGINX   & Possible via Ingress\\
+Observabilité           & Logs Docker     & Logs Docker     & Logs Docker      & Prometheus+Grafana\\
+Self-healing            & Compose restart & Compose restart & Compose restart  & K8s ReplicaSet\\
+Scaling                 & Non             & Non             & Manuel YAML      & \texttt{kubectl scale}\\
+Enregistrement          & Volume Docker   & Volume Docker   & Volume Docker    & hostPath + bind mount\\
+Lignes de code (~)      & 300             & 600             & 900              & 1\,500\\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Tableau comparatif des quatre itérations.}
+\end{center}
+
+% ===========================================================================
+\section{Logique d'évolution}
+
+\subsection{Trois principes de conception}
+\begin{enumerate}[leftmargin=2em,itemsep=0.4em]
+    \item \textbf{Une itération = un seul vrai problème à résoudre.} L'étape 1 résout l'inscription, l'étape 2 résout la scalabilité, l'étape 3 résout l'industrialisation. Aucune n'ajoute de \og fonctionnalité métier \fg{} : elles s'attaquent à des dettes techniques identifiées.
+    \item \textbf{On n'efface rien.} La table \texttt{users} de l'étape 1 reste la source de vérité à l'étape 2 (consommée par Kamailio en \texttt{auth\_db}) et à l'étape 3. Le dialplan FreeSWITCH évolue mais conserve la même structure \texttt{record\_session $\rightarrow$ bridge}.
+    \item \textbf{Chaque ajout est \og \textit{additif} \fg.} On garde les anciens composants. La complexité augmente, mais le fonctionnement reste lisible : on peut toujours retrouver dans l'étape 3 le tracé qui existait dans l'étape statique.
+\end{enumerate}
+
+\subsection{Schéma d'évolution des plans}
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+    % Étape 0
+    \node[component, minimum width=4cm, minimum height=1cm, fill=cbg] (m0) at (0,0) {Tout-FreeSWITCH};
+    \node[font=\footnotesize\itshape, below=0.05cm of m0] {static-2-personnes};
+
+    % Étape 1
+    \node[component, minimum width=4cm, minimum height=1cm, fill=cbg] (m1a) at (5.5,0.5) {FreeSWITCH};
+    \node[component, minimum width=4cm, minimum height=1cm, fill=caccent!10, draw=caccent] (m1b) at (5.5,-0.6) {users-service + DB};
+    \node[font=\footnotesize\itshape] at (5.5,-1.4) {étape 1};
+
+    % Étape 2
+    \node[component, minimum width=4cm, minimum height=0.7cm, fill=cprimary!12] (m2a) at (11,1.1) {NGINX + Kamailio};
+    \node[component, minimum width=4cm, minimum height=0.7cm, fill=cbg] (m2b) at (11,0.15) {FreeSWITCH $\times 2$};
+    \node[component, minimum width=4cm, minimum height=0.7cm, fill=caccent!10, draw=caccent] (m2c) at (11,-0.8) {users-svc + Redis + PgB + DB};
+    \node[font=\footnotesize\itshape] at (11,-1.6) {étape 2};
+
+    \draw[flow] (m0) -- (m1a);
+    \draw[flow] (m0) -- (m1b);
+    \draw[flow] (m1a) -- (m2a);
+    \draw[flow] (m1a) -- (m2b);
+    \draw[flow] (m1b) -- (m2c);
+\end{tikzpicture}
+\captionof{figure}{Décomposition progressive : un bloc se scinde en plusieurs (le \og plan signalisation \fg{} émerge à l'étape 2).}
+\end{center}
+
+\subsection{Ce qu'apporte la séparation signalisation / media}
+\begin{itemize}[leftmargin=2em,itemsep=0.3em]
+    \item \textbf{Scaling indépendant} : on peut tripler les FreeSWITCH (media-intensif) sans toucher Kamailio (CPU-frugal). Et inversement.
+    \item \textbf{Mises à jour à chaud} : Kamailio est sans état (mémoire \texttt{usrloc}, recoupée par \texttt{add\_path\_received}). Les FreeSWITCH peuvent défiler un par un.
+    \item \textbf{Sécurité périmétrique} : seul Kamailio est exposé au public ; les FreeSWITCH sont privés. Une attaque de saturation SIP s'arrête au proxy.
+\end{itemize}
+
+% ===========================================================================
+\section{Intégration dans un système existant}
+
+\subsection{Cartographie des surfaces d'intégration}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm, scale=0.92, every node/.style={transform shape}]
+
+    \node[component, fill=cprimary!8, minimum width=4cm, minimum height=4cm] (sa) at (0,0) {\textbf{Système d'information\\ existant}\\[0.5em]\footnotesize CRM, ERP, IAM,\\Helpdesk, App SaaS,\\Bus d'événements};
+
+    \node[component, fill=caccent!8, draw=caccent, minimum width=4cm, minimum height=4cm] (so) at (7,0) {\textbf{solution-appels}\\[0.5em]\footnotesize NGINX, Kamailio,\\FreeSWITCH,\\users-service, Postgres};
+
+    % Surfaces
+    \draw[flow, very thick, draw=caccent] ([yshift=0.7cm]sa.east) -- node[sep,fill=caccent!10]{\textbf{API REST} /api/users/*} ([yshift=0.7cm]so.west);
+    \draw[flow, very thick, draw=caccent] (sa.east) -- node[sep,fill=caccent!10]{\textbf{Webhooks / events}} (so.west);
+    \draw[flow, very thick, draw=caccent] ([yshift=-0.7cm]sa.east) -- node[sep,fill=caccent!10]{\textbf{IAM} OIDC / SAML} ([yshift=-0.7cm]so.west);
+    \draw[flow, very thick, draw=caccent] ([yshift=-1.4cm]sa.east) -- node[sep,fill=caccent!10]{\textbf{Object Store} S3 (recordings)} ([yshift=-1.4cm]so.west);
+
+\end{tikzpicture}
+\captionof{figure}{Quatre surfaces d'intégration recommandées : API, événements, IAM, stockage.}
+\end{center}
+
+\subsection{Surface 1 — API REST : provisioning des utilisateurs}
+
+C'est la surface la plus simple : l'IS existant pilote la création/désactivation des comptes SIP.
+
+\paragraph{Modèle d'invocation}
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item L'IS détecte un nouvel employé / client / agent.
+    \item Il appelle \texttt{POST /api/users/register} avec \texttt{\{ display\_name, external\_id \}}.
+    \item Il stocke en retour l'extension allouée (par exemple dans le profil utilisateur du CRM).
+    \item Quand l'agent veut appeler, l'IS appelle \texttt{POST /api/users/session} avec son \texttt{external\_id} et reçoit les credentials SIP à injecter dans le client embarqué.
+\end{enumerate}
+
+\paragraph{Extension minimale du schéma actuel}
+Ajouter une colonne \texttt{external\_id} à la table \texttt{users}, indexée et UNIQUE, pour réconcilier les comptes \texttt{solution-appels} avec les utilisateurs de l'IS :
+
+\begin{lstlisting}[language=SQL]
+ALTER TABLE users
+  ADD COLUMN external_id VARCHAR(64) UNIQUE,    -- ID utilisateur cote IS
+  ADD COLUMN tenant_id   VARCHAR(64);           -- multi-tenant si SaaS
+CREATE INDEX idx_users_tenant ON users(tenant_id);
+\end{lstlisting}
+
+\paragraph{Endpoint idempotent recommandé}
+\begin{lstlisting}[language=JavaScript, caption={Variante idempotente de \texttt{/api/users/register}}]
+app.post("/api/users/register", async (req, res) => {
+  const { display_name, external_id, tenant_id } = req.body;
+
+  // Si l'utilisateur existe deja, on retourne son extension sans rien recreer
+  const existing = await db.query(
+    `SELECT extension FROM users WHERE external_id = $1`, [external_id]
+  );
+  if (existing.rows.length) return res.json(existing.rows[0]);
+
+  const extension   = await allocateExtension();
+  const sipPassword = crypto.randomBytes(24).toString("base64url");
+  const ha1         = computeHA1(extension, SIP_DOMAIN, sipPassword);
+
+  await db.query(
+    `INSERT INTO users (extension, ha1_hash, sip_password_enc,
+                        display_name, external_id, tenant_id)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [extension, ha1, encrypt(sipPassword), display_name, external_id, tenant_id]
+  );
+  res.json({ extension });
+});
+\end{lstlisting}
+
+\subsection{Surface 2 — Événements : remonter les appels dans l'IS}
+
+L'IS doit savoir \emph{quand un appel a lieu} : pour journaliser dans un CRM, déclencher une transcription, mettre à jour un ticket de helpdesk.
+
+\paragraph{Source des événements}
+FreeSWITCH expose nativement plusieurs canaux d'événements :
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Event Socket Layer (ESL)} — flux TCP des événements internes.
+    \item \textbf{mod\_amqp / mod\_kafka / mod\_nats} — publication directe vers un bus.
+    \item \textbf{Webhook} via \texttt{mod\_xml\_curl} ou un \emph{hook} de dialplan.
+\end{itemize}
+
+\paragraph{Pattern recommandé}
+Ajouter un sidecar \texttt{call-publisher} dans le namespace \texttt{calls} qui :
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item se branche en ESL sur chaque FreeSWITCH ;
+    \item filtre les événements \texttt{CHANNEL\_CREATE}, \texttt{CHANNEL\_ANSWER}, \texttt{CHANNEL\_HANGUP\_COMPLETE}, \texttt{RECORD\_STOP} ;
+    \item normalise en JSON et publie dans un topic Kafka \texttt{calls.lifecycle}.
+\end{enumerate}
+
+\begin{lstlisting}[language=JavaScript, caption={Schéma d'événement \texttt{calls.lifecycle}}]
+{
+  "event":         "CHANNEL_HANGUP_COMPLETE",
+  "call_id":       "7c65fbf2-dd0a-4428-9003-03945f633716",
+  "from_ext":      "1042",
+  "from_external": "user_abc123",         // jointure IS
+  "to_ext":        "1056",
+  "to_external":   "user_def456",
+  "duration_sec":  187,
+  "hangup_cause":  "NORMAL_CLEARING",
+  "recording_url": "s3://calls/2026-05-14/7c65fbf2.wav",
+  "started_at":    "2026-05-14T12:48:21Z",
+  "ended_at":      "2026-05-14T12:51:28Z",
+  "tenant_id":     "acme-corp"
+}
+\end{lstlisting}
+
+\paragraph{Consommateurs côté IS}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Un connecteur CRM (HubSpot, Salesforce, Pipedrive) qui crée une activité \og Appel \fg{} sur la fiche du contact.
+    \item Un service de transcription qui télécharge \texttt{recording\_url} et stocke le texte dans Elasticsearch.
+    \item Un agrégateur statistique qui alimente un dashboard métier.
+\end{itemize}
+
+\subsection{Surface 3 — IAM : authentification fédérée}
+
+Aujourd'hui, l'inscription est anonyme. En production, il faut :
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Authentifier l'utilisateur côté \og web \fg} via OIDC ou SAML (Keycloak, Auth0, Azure AD, Okta) avant tout appel à \texttt{/api/users/*}.
+    \item \textbf{Propager l'identité} via un JWT signé porté dans l'header \texttt{Authorization: Bearer <token>}.
+    \item \textbf{Vérifier les claims} côté \texttt{users-service} pour empêcher un utilisateur d'en provisionner un autre.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.4cm, font=\footnotesize]
+    \node[font=\bfseries\small] (b) {Navigateur};
+    \node[font=\bfseries\small, right=2.3cm of b] (iam) {Keycloak};
+    \node[font=\bfseries\small, right=2.3cm of iam] (w) {web};
+    \node[font=\bfseries\small, right=2.3cm of w] (u) {users-service};
+
+    \foreach \y/\src/\dst/\msg in {%
+        0/b/iam/{GET /auth (OIDC)},
+        1/iam/b/{redirect + JWT},
+        2/b/w/{GET / + Authorization: Bearer JWT},
+        3/w/u/{POST /api/users/session + Bearer JWT},
+        4/u/iam/{JWKS verify},
+        5/iam/u/{ok},
+        6/u/w/{\{ extension\, sip_password \}},
+        7/w/b/{credentials JsSIP}
+    }{%
+        \draw[flow] ([yshift=-\y*0.55cm]\src.south) -- node[sep]{\msg} ([yshift=-\y*0.55cm]\dst.south);
+    }
+\end{tikzpicture}
+\captionof{figure}{Branchement OIDC : Keycloak fournit l'identité, \texttt{users-service} valide chaque appel REST.}
+\end{center}
+
+\subsection{Surface 4 — Stockage : recordings vers S3}
+
+Les enregistrements en \texttt{hostPath} ne tiennent pas à l'échelle. Migration vers un \emph{object store} :
+
+\paragraph{Pattern push-after-end}
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item À la fin de l'appel, le dialplan FreeSWITCH déclenche un hook qui pousse le \texttt{.wav} vers S3 (\texttt{aws s3 cp}, \texttt{mc cp}, etc.).
+    \item Le sidecar \texttt{call-publisher} émet l'URL S3 dans l'événement \texttt{CHANNEL\_HANGUP\_COMPLETE}.
+    \item Le \texttt{hostPath} ne sert plus que de \emph{tampon}, purgé périodiquement par un \texttt{CronJob}.
+\end{enumerate}
+
+\paragraph{Alternative : mod\_curl côté FreeSWITCH}
+On peut configurer \texttt{record\_session} pour streamer directement vers une URL HTTP de réception. Moins fiable en cas de coupure réseau, mais évite le tampon local.
+
+% ===========================================================================
+\section{Embarquement dans un produit existant}
+
+\subsection{Trois scénarios typiques}
+
+\paragraph{A — SaaS multi-tenants (helpdesk, marketplace, app B2B)}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Ajouter \texttt{tenant\_id} partout (users, recordings, événements).
+    \item Préfixer les extensions par tenant : \texttt{<tenant>-1042} pour éviter les collisions.
+    \item Isoler les recordings par préfixe S3 : \texttt{s3://calls/<tenant>/<date>/<call\_id>.wav}.
+    \item Quotas par tenant : ajouter une vérification \texttt{tenant\_call\_count} avant chaque INVITE dans Kamailio (script \texttt{app\_lua}).
+\end{itemize}
+
+\paragraph{B — Brique d'un CRM/ERP \og on-premise \fg}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Déployer \texttt{solution-appels} en intra (k3d ou k3s en single-node).
+    \item Brancher \texttt{users-service} sur le LDAP/AD de l'entreprise pour reprendre les comptes existants.
+    \item Embedder le widget \texttt{app/public/} dans l'iframe du CRM, transmettre le JWT en \texttt{postMessage}.
+\end{itemize}
+
+\paragraph{C — Composant d'une plateforme téléphonie hybride (PSTN + WebRTC)}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Ajouter un \emph{gateway} SIP (Twilio Elastic SIP Trunk, OVH, Voxbone) connecté à Kamailio.
+    \item Étendre la table \texttt{dispatcher} avec un second \texttt{setid=2} \og PSTN \fg, sélectionné quand le R-URI ne matche pas un format interne.
+    \item Brancher un \texttt{rtpengine} hostNetwork pour gérer le NAT entre Internet et le réseau interne FreeSWITCH.
+\end{itemize}
+
+\subsection{Stratégie de déploiement en environnement contraint}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Contrainte} & \textbf{Adaptation recommandée}\\
+\midrule
+Cluster K8s déjà existant & Déployer dans un namespace dédié, ne pas créer le cluster (sauter la partie \texttt{k3d cluster create} du script).\\
+Pas de droits \texttt{hostNetwork} & Utiliser un \texttt{rtpengine} ou un \texttt{SBC} dédié avec mode \texttt{transparent} et passer FreeSWITCH en réseau de pod classique.\\
+Pas d'accès Internet (air-gap) & Mirror local des images (\texttt{calls-freeswitch}, \texttt{calls-kamailio}, \texttt{users-service}, \texttt{nginx}, \texttt{postgres}, \texttt{redis}, \texttt{prometheus}, \texttt{grafana}) dans un registry privé.\\
+Postgres mutualisé & Cibler la base existante via PgBouncer dans les variables \texttt{PGHOST}/\texttt{PGUSER} ; tables préfixées \texttt{calls\_users}, \texttt{calls\_dispatcher}, \texttt{calls\_extension\_pool}.\\
+Ingress controller fixe & Définir un \texttt{Ingress} avec annotations \emph{websocket} pour le port 5066 ; pas de NodePort.\\
+\bottomrule
+\end{tabularx}
+
+% ===========================================================================
+\section{Prérequis non-fonctionnels}
+
+\subsection{Sécurité}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{TLS partout} : \texttt{wss://} sur le port 5066 (cert-manager + Let's Encrypt ou PKI interne).
+    \item \textbf{SRTP forcé} : passer \texttt{rtp-secure-media=mandatory} dans le profil interne FreeSWITCH.
+    \item \textbf{Rate limiting} sur \texttt{/api/users/register} (NGINX \texttt{limit\_req\_zone}).
+    \item \textbf{Rotation de la clé AES} : ajouter une colonne \texttt{key\_version} aux users, re-chiffrer en arrière-plan via une CronJob.
+    \item \textbf{Audit logging} : chaque inscription / session / appel doit produire un événement dans un \texttt{audit\_log} append-only (Kafka topic compacté, ou table partitionnée Postgres).
+    \item \textbf{Secrets} : remplacer \texttt{02-secrets.yaml} par un binding vers Vault, AWS Secrets Manager ou Azure Key Vault.
+\end{itemize}
+
+\subsection{Performance et capacité}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Plage RTP par FreeSWITCH : 4\,000 ports = $\sim$2\,000 appels simultanés par instance (en pratique : la CPU plafonne avant).
+    \item Kamailio : ordre de grandeur 1\,000 INVITE/s par instance sur 4 vCPU.
+    \item Postgres : viser 10\,000 \texttt{users} sans difficulté, au-delà partitionner par \texttt{tenant\_id}.
+    \item Redis : cache xml\_curl + \emph{eventually} cache de session JWT. Une instance suffit jusqu'à $\sim$100\,000 utilisateurs actifs.
+\end{itemize}
+
+\subsection{Observabilité}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Métriques RED} (Rate / Errors / Duration) sur chaque service.
+    \item \textbf{Logs structurés} (JSON) avec \texttt{call\_id} corrélé entre Kamailio, FreeSWITCH et users-service.
+    \item \textbf{Tracing} OpenTelemetry sur le chemin REST (web $\rightarrow$ users-service $\rightarrow$ Postgres).
+    \item \textbf{SIP MOS} (qualité audio) : exporter \texttt{rtcp\_mos} de FreeSWITCH dans Prometheus pour détecter dégradation media.
+\end{itemize}
+
+\subsection{Conformité}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{RGPD} : consentement explicite avant enregistrement ; mécanisme de purge (\texttt{DELETE FROM users CASCADE} + objet S3).
+    \item \textbf{Retention policy} : CronJob \texttt{recordings-cleanup} qui supprime les WAV $> N$~jours selon politique tenant.
+    \item \textbf{PCI-DSS} si l'appel touche à des données de paiement : insertion de \texttt{pause\_recording} via dialplan au moment de la saisie de carte.
+\end{itemize}
+
+% ===========================================================================
+\section{Roadmap d'intégration suggérée}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.7cm and 1.3cm, font=\small]
+    \node[component, fill=cbg, minimum width=3.4cm] (p1) {Phase 1\\\footnotesize Connecteur API};
+    \node[component, fill=cbg, right=of p1, minimum width=3.4cm] (p2) {Phase 2\\\footnotesize IAM fédéré};
+    \node[component, fill=cbg, right=of p2, minimum width=3.4cm] (p3) {Phase 3\\\footnotesize Bus d'événements};
+    \node[component, fill=cprimary!10, below=of p1, minimum width=3.4cm] (p4) {Phase 4\\\footnotesize Object store S3};
+    \node[component, fill=cprimary!10, below=of p2, minimum width=3.4cm] (p5) {Phase 5\\\footnotesize Multi-tenant};
+    \node[component, fill=cprimary!10, below=of p3, minimum width=3.4cm] (p6) {Phase 6\\\footnotesize Production HA};
+
+    \draw[flow, very thick] (p1) -- (p2);
+    \draw[flow, very thick] (p2) -- (p3);
+    \draw[flow, very thick] (p3) -- (p6);
+    \draw[flow, very thick] (p1) -- (p4);
+    \draw[flow, very thick] (p4) -- (p5);
+    \draw[flow, very thick] (p5) -- (p6);
+\end{tikzpicture}
+\captionof{figure}{Roadmap d'intégration : six phases parallélisables par paires.}
+\end{center}
+
+\begin{description}[leftmargin=2em, style=nextline]
+    \item[\bfseries Phase 1 — Connecteur API (2-3 semaines)] Endpoint \texttt{POST /api/users/register} idempotent avec \texttt{external\_id}. Le système existant pilote provisioning et révocation. Aucun changement côté UI \texttt{solution-appels}.
+    \item[\bfseries Phase 2 — IAM fédéré (3-4 semaines)] Ajout d'un middleware OIDC (\texttt{express-openid-connect}) devant les endpoints \texttt{/api/*}. JWT validé côté \texttt{users-service}. Iframe-friendly via \texttt{postMessage}.
+    \item[\bfseries Phase 3 — Bus d'événements (2-3 semaines)] Sidecar \texttt{call-publisher} (Go ou Node) connecté en ESL à FreeSWITCH ; publication Kafka/NATS avec corrélation \texttt{external\_id}.
+    \item[\bfseries Phase 4 — Object store (1-2 semaines)] Hook post-call dans le dialplan \texttt{<action application="system" data="aws s3 cp ..."/>}. CronJob de purge \texttt{hostPath}.
+    \item[\bfseries Phase 5 — Multi-tenant (4-6 semaines)] Migration de schéma (ajout \texttt{tenant\_id}), Kamailio script Lua pour quotas, isolation S3 par préfixe, dashboards Grafana par tenant.
+    \item[\bfseries Phase 6 — Production HA (continue)] Ingress + TLS, HPA users-service, DMQ Kamailio, RPO/RTO formalisés, runbooks d'incident, alerting Prometheus.
+\end{description}
+
+% ===========================================================================
+\section{Retour d'expérience et leçons apprises}
+
+\subsection{Décisions structurantes qui ont \og payé \fg}
+\begin{enumerate}[leftmargin=2em,itemsep=0.3em]
+    \item \textbf{Stocker le HA1 et non le mot de passe} (étape 1) : la table \texttt{users} reste utilisable par Kamailio à l'étape 2 sans modification.
+    \item \textbf{Séparer plan signalisation et plan media} (étape 2) : permet le scaling indépendant et facilite l'analyse des problèmes.
+    \item \textbf{Génération dynamique de \texttt{vars.xml} via init-container} (étape 3) : la même image FreeSWITCH fonctionne sur n'importe quel nœud sans rebuild.
+    \item \textbf{ConfigMap en \emph{subPath}} : permet de réécrire un fichier précis sans remplacer tout le répertoire.
+    \item \textbf{Service \emph{headless} pour bypass ClusterIP} : pattern réutilisable pour tout pod \texttt{hostNetwork}.
+\end{enumerate}
+
+\subsection{Pièges identifiés}
+\begin{itemize}[leftmargin=2em,itemsep=0.3em]
+    \item \texttt{hostNetwork=true} + \texttt{RollingUpdate} = pod bloqué \texttt{Pending}. Toujours forcer \texttt{strategy: Recreate}.
+    \item Sofia (FreeSWITCH) n'utilise pas les \texttt{search domains} de \texttt{resolv.conf}. Toujours utiliser le FQDN \texttt{<svc>.<ns>.svc.cluster.local}.
+    \item \texttt{local\_ip\_v4=auto} en hostNetwork binde sur \texttt{127.0.0.1} (trop d'interfaces). Toujours injecter \texttt{HOST\_IP} via Downward API.
+    \item Sans \texttt{add\_path\_received()} au REGISTER, le BYE en sortie de FreeSWITCH n'atteint pas le bon WebSocket. Compromet UX (cleanup différé côté navigateur).
+    \item NodePort fixés en dur côté k3d : penser à propager les changements dans \texttt{deploy.ps1}.
+\end{itemize}
+
+\subsection{Ce que je ferais différemment}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Introduire \textbf{Helm} dès l'étape 3 pour paramétrer les valeurs (replicas, ports, IPs).
+    \item Faire de \textbf{\texttt{users-service} et \texttt{kamailio.cfg}} des \emph{templates} pour éviter la duplication des credentials DB.
+    \item Démarrer le \textbf{monitoring} dès l'étape 2 — la dette technique d'observabilité se rattrape difficilement.
+    \item Mettre les \textbf{recordings} sur S3 dès l'étape 2 plutôt que d'attendre la phase 4 du plan d'intégration.
+\end{itemize}
+
+% ===========================================================================
+\section{Conclusion}
+
+Les quatre itérations du projet \texttt{solution-appels} dessinent un trajet pédagogique : du \emph{POC à deux comptes} à l'\emph{architecture orchestrée Kubernetes}, en passant par l'\emph{annuaire dynamique} et la \emph{séparation des plans}. Chaque étape résout une dette technique précise sans casser la précédente, et le résultat final est une stack que l'on peut prendre, parametrer et brancher sur un système existant via quatre surfaces clairement identifiées :
+
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{API REST} pour le provisioning,
+    \item \textbf{Webhooks / bus d'événements} pour la remontée d'appels,
+    \item \textbf{IAM fédéré} pour l'authentification,
+    \item \textbf{Object store} pour les recordings.
+\end{enumerate}
+
+Le travail d'intégration est cadré : la roadmap en six phases (de 2 à 6 semaines chacune) permet de basculer progressivement vers un environnement de production multi-tenants, sans grand-soir technique. Le projet est ainsi non seulement \emph{fonctionnel}, mais aussi \emph{intégrable} — ce qui était l'objectif final implicite des quatre itérations.
+
+\vspace{1em}
+\info{\textbf{Repères chiffrés pour un déploiement \og raisonnable \fg{} en production} : 3 nœuds Kubernetes (8~vCPU, 16~Go chacun), 2 Kamailio en active-active avec DMQ, 4 FreeSWITCH, 1 Postgres en HA (Patroni), 1 Redis, 1 NGINX Ingress avec TLS. Capacité indicative : 10\,000 utilisateurs, 500 appels simultanés, 1\,000 inscriptions/heure. Coût mensuel cloud (ordre de grandeur) : 600--800~\texteuro{} sur AWS \texttt{m5.large} avec \texttt{db.t3.medium} en multi-AZ.}
+
+\end{document}

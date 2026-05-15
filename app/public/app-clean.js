@@ -94,6 +94,10 @@ async function loadSipConfig() {
 
 function buildSipWebSocketUrl() {
   if (sipWsUrlOverride) return sipWsUrlOverride;
+  // Sur HTTPS : WSS via le chemin /ws (même hôte, port 443)
+  if (window.location.protocol === "https:") {
+    return `wss://${window.location.hostname}/ws`;
+  }
   return `ws://${sipWsHost}:${sipWsPort}`;
 }
 
@@ -117,7 +121,12 @@ function updateButtons() {
 
 function getPeerConnectionConfig() {
   return {
-    pcConfig: { iceServers: [] },
+    pcConfig: {
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" }
+      ]
+    },
     mediaConstraints:     { audio: true, video: false },
     rtcOfferConstraints:  { offerToReceiveAudio: 1, offerToReceiveVideo: 0 }
   };

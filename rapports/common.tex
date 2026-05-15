@@ -1,0 +1,132 @@
+% ── Préambule commun aux rapports — solution-appels ─────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,fit,backgrounds}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{cprimary}{HTML}{0F4C81}
+\definecolor{caccent}{HTML}{C84B31}
+\definecolor{cmuted}{HTML}{6C757D}
+\definecolor{cbg}{HTML}{F8F9FA}
+\definecolor{ccode}{HTML}{1E1E2E}
+\definecolor{ckey}{HTML}{D7BA7D}
+\definecolor{cstr}{HTML}{CE9178}
+\definecolor{ccmt}{HTML}{6A9955}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=cprimary,
+    urlcolor=caccent,
+    citecolor=cprimary,
+    pdfborder={0 0 0}
+}
+
+\titleformat{\section}{\Large\bfseries\color{cprimary}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{cprimary!85!black}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{cmuted}}{\thesubsubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
+\fancyhead[R]{\small solution-appels}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\lstdefinelanguage{yamlx}{
+    keywords={apiVersion,kind,metadata,spec,name,namespace,replicas,selector,template,containers,image,ports,env,volumeMounts,volumes,configMap,hostPath,strategy,type,services,build,context,dockerfile,image,restart,depends_on,environment,ports,volumes,healthcheck,networks},
+    keywordstyle=\color{ckey}\bfseries,
+    sensitive=true,
+    morecomment=[l]{\#},
+    commentstyle=\color{ccmt}\itshape,
+    morestring=[b]",
+    stringstyle=\color{cstr},
+}
+
+\lstdefinestyle{codeblock}{
+    backgroundcolor=\color{ccode},
+    basicstyle=\ttfamily\footnotesize\color{white},
+    commentstyle=\color{ccmt}\itshape,
+    keywordstyle=\color{ckey}\bfseries,
+    numbers=left,
+    numberstyle=\tiny\color{cmuted},
+    stepnumber=1,
+    numbersep=8pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    breaklines=true,
+    breakatwhitespace=true,
+    captionpos=b,
+    frame=single,
+    rulecolor=\color{ccode},
+    framesep=4pt,
+}
+
+\lstdefinestyle{inlineblock}{
+    backgroundcolor=\color{cbg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{cprimary}\bfseries,
+    commentstyle=\color{cmuted}\itshape,
+    stringstyle=\color{caccent},
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=true,
+    frame=leftline,
+    rulecolor=\color{cprimary},
+    xleftmargin=10pt,
+    framesep=6pt,
+}
+
+\lstset{style=codeblock}
+
+\newcommand{\info}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{cbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{cprimary}Info :} #1}}%
+    \end{minipage}\end{center}}
+
+\newcommand{\warn}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{caccent!15}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{caccent}Attention :} #1}}%
+    \end{minipage}\end{center}}
+
+% Styles TikZ
+\tikzset{
+    component/.style={
+        rectangle, rounded corners=3pt, draw=cprimary, thick,
+        fill=white, minimum width=2.5cm, minimum height=1cm,
+        align=center, font=\small\bfseries
+    },
+    db/.style={
+        cylinder, draw=caccent, thick, fill=white, aspect=0.3,
+        shape border rotate=90, minimum width=1.8cm, minimum height=1.4cm,
+        align=center, font=\small\bfseries, text=caccent
+    },
+    user/.style={
+        rectangle, rounded corners=12pt, draw=cmuted, very thick,
+        fill=cbg, minimum width=2cm, minimum height=0.9cm,
+        align=center, font=\small\bfseries\itshape
+    },
+    flow/.style={-{Latex[length=2.5mm]}, thick, draw=cprimary},
+    flowback/.style={-{Latex[length=2.5mm]}, thick, draw=caccent, dashed},
+    boundary/.style={
+        rectangle, rounded corners=6pt, draw=cmuted, dashed,
+        inner sep=10pt, fill=cbg!50
+    },
+    sep/.style={font=\footnotesize\itshape\color{cmuted}, midway, fill=white, inner sep=2pt}
+}

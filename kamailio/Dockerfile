@@ -18,12 +18,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         kamailio-websocket-modules \
         kamailio-tls-modules \
         kamailio-extra-modules \
+        kamailio-outbound-modules \
     && rm -rf /var/lib/apt/lists/*
 
-COPY kamailio.cfg /etc/kamailio/kamailio.cfg
-# Convertir CRLF -> LF (fichier edite sur Windows) + valider la config
-RUN sed -i 's/\r$//' /etc/kamailio/kamailio.cfg && kamailio -c -f /etc/kamailio/kamailio.cfg 2>&1 | grep -v DEBUG; exit 0
+COPY kamailio.cfg /etc/kamailio/kamailio.cfg.template
+COPY entrypoint.sh /entrypoint.sh
+# Convertir CRLF -> LF, valider la config avec un domaine de build fictif
+RUN sed -i 's/\r$//' /etc/kamailio/kamailio.cfg.template /entrypoint.sh \
+    && chmod +x /entrypoint.sh \
+    && sed 's/##SIP_DOMAIN##/build-check.local/g' /etc/kamailio/kamailio.cfg.template \
+       > /etc/kamailio/kamailio.cfg \
+    && kamailio -c -f /etc/kamailio/kamailio.cfg 2>&1 | grep -v DEBUG; exit 0
 
 EXPOSE 5080/tcp 5080/udp 5088/tcp
 
-CMD ["kamailio", "-DD", "-E", "-f", "/etc/kamailio/kamailio.cfg"]
+ENTRYPOINT ["/entrypoint.sh"]

@@ -67,7 +67,7 @@ services:
       - ./users-service:/app
     environment:
       PORT:           3001
-      SIP_DOMAIN:     host.docker.internal
+      SIP_DOMAIN:     "187.127.86.27"
       # Connexion via PgBouncer (2.3)
       PGHOST:         pgbouncer
       PGPORT:         5432
@@ -97,6 +97,7 @@ services:
       RTP_START_PORT: "20000"
       RTP_END_PORT:   "20100"
       SIP_DOMAIN:     host.docker.internal
+      EXT_IP:         "187.127.86.27"
     ports:
       # SIP/WebSocket internes : Kamailio les contacte via le réseau Docker,
       # pas besoin d'exposition hôte (5062 et 5066 restent internes).
@@ -119,6 +120,7 @@ services:
       RTP_START_PORT: "20101"
       RTP_END_PORT:   "20200"
       SIP_DOMAIN:     host.docker.internal
+      EXT_IP:         "187.127.86.27"
     ports:
       - "20101-20200:20101-20200/udp"
     volumes:
@@ -138,24 +140,31 @@ services:
       - "5080:5080/udp"
       - "5088:5088/tcp"   # WebSocket SIP — JsSIP se connecte ici
     environment:
-      KAMAILIO_DB_URL: "postgres://calls:calls_secret@pgbouncer:5432/calls"
-      REDIS_URL:       "redis://redis:6379"
+      KAMAILIO_DB_URL:    "postgres://calls:calls_secret@pgbouncer:5432/calls"
+      REDIS_URL:          "redis://redis:6379"
+      KAMAILIO_SIP_DOMAIN: "187.127.86.27"
     depends_on:
       - pgbouncer
       - redis
       - freeswitch-1
       - freeswitch-2
 
-  # ── 2.6 NGINX — Load balancer WebSocket SIP (sticky) ────────────────────────
+  # ── 2.6 NGINX — HTTPS + WSS ──────────────────────────────────────────────────
   nginx:
-    image: nginx:1.27-alpine
+    build:
+      context:    ./nginx
+      dockerfile: Dockerfile
     container_name: calls-nginx
     restart: unless-stopped
+    environment:
+      SERVER_IP: "187.127.86.27"   # IP publique du serveur
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - nginx_ssl:/etc/nginx/ssl
     ports:
-      - "5066:5066"   # Point d'entrée WebSocket SIP unifié (remplace le port direct FS)
-      - "80:80"       # Optionnel : reverse proxy HTTP vers l'interface web
+      - "443:443"     # HTTPS + WSS (wss://host/ws)
+      - "5066:5066"   # WebSocket SIP non-chiffré (dev local HTTP)
+      - "80:80"       # Redirect → HTTPS
     depends_on:
       - kamailio
 
@@ -171,7 +180,10 @@ services:
     volumes:
       - ./app:/app
     environment:
-      SIP_SERVER:        host.docker.internal
+      # IP publique du serveur — utilisée par JsSIP pour l'URI/Contact SIP.
+      # Doit être résolvable depuis Kamailio pour que le leg2 INVITE
+      # (FreeSWITCH → callee WS) atteigne le destinataire.
+      SIP_SERVER:        "187.127.86.27"
       USERS_SERVICE_URL: http://users-service:3001
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -181,3 +193,4 @@ services:
 
 volumes:
   postgres_data:
+  nginx_ssl:

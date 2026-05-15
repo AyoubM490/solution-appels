@@ -1,0 +1,399 @@
+\documentclass[11pt,a4paper]{article}
+% ── Préambule commun aux rapports — solution-appels ─────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,fit,backgrounds}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{cprimary}{HTML}{0F4C81}
+\definecolor{caccent}{HTML}{C84B31}
+\definecolor{cmuted}{HTML}{6C757D}
+\definecolor{cbg}{HTML}{F8F9FA}
+\definecolor{ccode}{HTML}{1E1E2E}
+\definecolor{ckey}{HTML}{D7BA7D}
+\definecolor{cstr}{HTML}{CE9178}
+\definecolor{ccmt}{HTML}{6A9955}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=cprimary,
+    urlcolor=caccent,
+    citecolor=cprimary,
+    pdfborder={0 0 0}
+}
+
+\titleformat{\section}{\Large\bfseries\color{cprimary}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{cprimary!85!black}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{cmuted}}{\thesubsubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
+\fancyhead[R]{\small solution-appels}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\lstdefinelanguage{yamlx}{
+    keywords={apiVersion,kind,metadata,spec,name,namespace,replicas,selector,template,containers,image,ports,env,volumeMounts,volumes,configMap,hostPath,strategy,type,services,build,context,dockerfile,image,restart,depends_on,environment,ports,volumes,healthcheck,networks},
+    keywordstyle=\color{ckey}\bfseries,
+    sensitive=true,
+    morecomment=[l]{\#},
+    commentstyle=\color{ccmt}\itshape,
+    morestring=[b]",
+    stringstyle=\color{cstr},
+}
+
+\lstdefinestyle{codeblock}{
+    backgroundcolor=\color{ccode},
+    basicstyle=\ttfamily\footnotesize\color{white},
+    commentstyle=\color{ccmt}\itshape,
+    keywordstyle=\color{ckey}\bfseries,
+    numbers=left,
+    numberstyle=\tiny\color{cmuted},
+    stepnumber=1,
+    numbersep=8pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    breaklines=true,
+    breakatwhitespace=true,
+    captionpos=b,
+    frame=single,
+    rulecolor=\color{ccode},
+    framesep=4pt,
+}
+
+\lstdefinestyle{inlineblock}{
+    backgroundcolor=\color{cbg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{cprimary}\bfseries,
+    commentstyle=\color{cmuted}\itshape,
+    stringstyle=\color{caccent},
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=true,
+    frame=leftline,
+    rulecolor=\color{cprimary},
+    xleftmargin=10pt,
+    framesep=6pt,
+}
+
+\lstset{style=codeblock}
+
+\newcommand{\info}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{cbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{cprimary}Info :} #1}}%
+    \end{minipage}\end{center}}
+
+\newcommand{\warn}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{caccent!15}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{caccent}Attention :} #1}}%
+    \end{minipage}\end{center}}
+
+% Styles TikZ
+\tikzset{
+    component/.style={
+        rectangle, rounded corners=3pt, draw=cprimary, thick,
+        fill=white, minimum width=2.5cm, minimum height=1cm,
+        align=center, font=\small\bfseries
+    },
+    db/.style={
+        cylinder, draw=caccent, thick, fill=white, aspect=0.3,
+        shape border rotate=90, minimum width=1.8cm, minimum height=1.4cm,
+        align=center, font=\small\bfseries, text=caccent
+    },
+    user/.style={
+        rectangle, rounded corners=12pt, draw=cmuted, very thick,
+        fill=cbg, minimum width=2cm, minimum height=0.9cm,
+        align=center, font=\small\bfseries\itshape
+    },
+    flow/.style={-{Latex[length=2.5mm]}, thick, draw=cprimary},
+    flowback/.style={-{Latex[length=2.5mm]}, thick, draw=caccent, dashed},
+    boundary/.style={
+        rectangle, rounded corners=6pt, draw=cmuted, dashed,
+        inner sep=10pt, fill=cbg!50
+    },
+    sep/.style={font=\footnotesize\itshape\color{cmuted}, midway, fill=white, inner sep=2pt}
+}
+
+\title{\Huge\bfseries\color{cprimary} Solution \og 2 personnes statiques \fg{} \\[0.4em]
+\Large\mdseries Appels audio 1-to-1 via WebRTC et FreeSWITCH}
+\author{\Large Branche : \texttt{static-2-personnes}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\vspace{1em}
+\begin{center}
+\begin{minipage}{0.85\linewidth}
+\textit{\small Ce rapport documente la première itération du projet \texttt{solution-appels} : un démonstrateur minimal d'appels audio bidirectionnels entre deux postes navigateurs, reposant sur un unique serveur SIP/RTP (FreeSWITCH) et un serveur Node.js servant l'application web. C'est la version « tout statique » : aucune base de données, deux extensions codées en dur, déploiement Docker Compose mono-machine.}
+\end{minipage}
+\end{center}
+
+\vspace{1.5em}
+\tableofcontents
+\newpage
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Contexte et objectifs}
+
+\subsection{Cas d'usage visé}
+L'objectif de cette première itération est de \textbf{prouver la faisabilité} d'un appel audio temps réel entre deux navigateurs sans plug-in, en s'appuyant sur les standards SIP et WebRTC. La promesse fonctionnelle est volontairement minimale :
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item deux utilisateurs identifiés par les extensions \texttt{1001} et \texttt{1002} ;
+    \item connexion via un formulaire (extension + mot de passe SIP partagé \texttt{1234}) ;
+    \item bouton \textbf{Appeler}, \textbf{Accepter}, \textbf{Refuser}, \textbf{Raccrocher}, \textbf{Muet} ;
+    \item enregistrement automatique de chaque conversation au format \texttt{.wav}.
+\end{itemize}
+
+\subsection{Contraintes techniques}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Zéro plug-in côté navigateur} : tout passe par WebRTC + une pile SIP JavaScript (JsSIP).
+    \item \textbf{Mono-machine} : la pile entière doit tourner sur un Docker Desktop local.
+    \item \textbf{Aucune persistance} : pas de base de données, pas d'inscription dynamique.
+    \item \textbf{Démarrage en une commande} : \lstinline[style=inlineblock]|docker compose up -d --build|.
+\end{itemize}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Architecture}
+
+\subsection{Vue d'ensemble}
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.2cm and 2.4cm]
+    \node[user] (b1) {Navigateur~A\\\footnotesize ext.~1001};
+    \node[user, right=5cm of b1] (b2) {Navigateur~B\\\footnotesize ext.~1002};
+
+    \node[component, below=2.2cm of $(b1)!0.5!(b2)$] (fs) {FreeSWITCH\\\footnotesize Registrar + B2BUA + Media};
+    \node[component, fill=cbg, above=0.4cm of fs, xshift=-3.6cm] (web) {Web (Node.js)\\\footnotesize Express, port 3000};
+
+    \draw[flow] (b1) -- node[sep,sloped]{HTTP /index.html, /config} (web);
+    \draw[flow] (b2) -- node[sep,sloped,below]{HTTP} (web);
+
+    \draw[flow] (b1) to[bend right=15] node[sep,sloped]{WS SIP 5066\\\footnotesize REGISTER, INVITE, BYE} (fs);
+    \draw[flow] (b2) to[bend left=15] node[sep,sloped]{WS SIP 5066} (fs);
+
+    \draw[flow, dashed, draw=caccent] (b1) to[bend right=40] node[sep,below=8pt,sloped]{\color{caccent}RTP/SRTP audio (WebRTC)} (b2);
+
+    \node[draw=cmuted, dashed, fit=(fs)(web), inner sep=10pt, rounded corners=6pt, label={[font=\footnotesize\color{cmuted}]below:Docker Compose}] {};
+\end{tikzpicture}
+\captionof{figure}{Architecture monolithique : un seul FreeSWITCH gère la signalisation et le media.}
+\end{center}
+
+\subsection{Rôle de chaque composant}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Composant} & \textbf{Responsabilité}\\
+\midrule
+\textbf{FreeSWITCH} & \emph{Registrar SIP} (port 5066/WS), \emph{B2BUA} (Back-to-Back User Agent) qui ponte les deux jambes d'appel, \emph{média} (RTP/SRTP), exécution du dialplan (enregistrement WAV via \texttt{record\_session}).\\
+\addlinespace
+\textbf{Node.js (\texttt{web})} & Sert les fichiers statiques \texttt{index.html}, \texttt{app-clean.js}, \texttt{jssip.browser.js} sur le port 3000. Expose \texttt{GET /config} pour fournir au navigateur l'URL WebSocket SIP et le domaine SIP.\\
+\addlinespace
+\textbf{Navigateur} & Charge JsSIP, ouvre une WebSocket vers FreeSWITCH, négocie SDP/ICE, envoie/reçoit du flux audio WebRTC.\\
+\bottomrule
+\end{tabularx}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Mise en œuvre}
+
+\subsection{Stack Docker Compose}
+
+Deux services seulement, déclarés dans \texttt{docker-compose.yml} :
+
+\begin{lstlisting}[language=yamlx, caption={Stack Compose minimale (extrait)}]
+services:
+  freeswitch:
+    build: { context: ./freeswitch, dockerfile: Dockerfile }
+    container_name: freeswitch
+    ports:
+      - "5062:5062/tcp"          # SIP TCP (debug, fs_cli)
+      - "5062:5062/udp"          # SIP UDP
+      - "5066:5066/tcp"          # WebSocket SIP <- JsSIP
+      - "16384-16484:16384-16484/udp"  # RTP media
+    volumes:
+      - ./freeswitch/recordings:/var/lib/freeswitch/recordings
+
+  web:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm start"
+    ports: ["3000:3000"]
+    environment:
+      SIP_SERVER: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+\end{lstlisting}
+
+\subsection{Annuaire SIP statique}
+Les deux utilisateurs sont déclarés dans \texttt{freeswitch/conf/directory/default.xml} :
+
+\begin{lstlisting}[language=XML, caption={Annuaire FreeSWITCH — 2 comptes en dur}]
+<include>
+  <domain name="$${domain}">
+    <groups><group name="default">
+      <users>
+        <user id="1001">
+          <params>
+            <param name="password" value="1234"/>
+          </params>
+          <variables>
+            <variable name="effective_caller_id_name"   value="User 1001"/>
+            <variable name="effective_caller_id_number" value="1001"/>
+          </variables>
+        </user>
+        <user id="1002">
+          <params><param name="password" value="1234"/></params>
+          <variables>
+            <variable name="effective_caller_id_number" value="1002"/>
+          </variables>
+        </user>
+      </users>
+    </group></groups>
+  </domain>
+</include>
+\end{lstlisting}
+
+\subsection{Dialplan d'appel}
+Le dialplan est volontairement extrêmement simple : on capte tout numéro de 4 chiffres correspondant aux deux utilisateurs, on programme un enregistrement WAV, puis on \emph{bridge} vers l'utilisateur destinataire :
+
+\begin{lstlisting}[language=XML, caption={Dialplan FreeSWITCH minimal}]
+<include><context name="default">
+  <extension name="local-users">
+    <condition field="destination_number" expression="^(1001|1002)$">
+      <action application="set" data="record_stereo=true"/>
+      <action application="set"
+        data="rec_file=$${recordings_dir}/${strftime(%Y-%m-%d)}/${caller_id_number}_to_${destination_number}_${strftime(%H-%M-%S)}.wav"/>
+      <action application="set" data="execute_on_answer=record_session ${rec_file}"/>
+      <action application="bridge" data="user/${destination_number}@$${domain}"/>
+    </condition>
+  </extension>
+</context></include>
+\end{lstlisting}
+
+\info{La directive \texttt{execute\_on\_answer} déclenche \texttt{record\_session} \emph{uniquement quand la deuxième jambe répond}. Cela évite des fichiers \texttt{.wav} vides quand l'appel n'aboutit pas.}
+
+\subsection{Côté navigateur}
+Le client charge sa configuration depuis \texttt{/config} puis instancie un User-Agent JsSIP :
+
+\begin{lstlisting}[language=JavaScript, caption={Initialisation JsSIP (extrait simplifié)}]
+async function loadSipConfig() {
+  const cfg = await (await fetch("/config")).json();
+  sipHost   = cfg.sipServer  || "host.docker.internal";
+  sipWsPort = cfg.sipWsPort  || "5066";
+  sipWsHost = cfg.sipWsHost  || "127.0.0.1";
+}
+
+function buildSipWebSocketUrl() {
+  return `ws://${sipWsHost}:${sipWsPort}`;
+}
+
+ua = new JsSIP.UA({
+  uri:           `sip:${extension}@${sipHost}`,
+  password:      password,                       // "1234"
+  sockets:       [ new JsSIP.WebSocketInterface(buildSipWebSocketUrl()) ],
+  register:      true,
+  session_timers: false
+});
+ua.start();
+\end{lstlisting}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Flux d'un appel}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.45cm, font=\footnotesize]
+    \node[font=\bfseries\small] (h1) {Navigateur A};
+    \node[font=\bfseries\small, right=4.5cm of h1] (h2) {FreeSWITCH};
+    \node[font=\bfseries\small, right=4.5cm of h2] (h3) {Navigateur B};
+
+    \foreach \y/\src/\dst/\msg in {%
+        0/h1/h2/{REGISTER (ext 1001, MD5 digest 1234)},
+        1/h2/h1/{200 OK + Contact stored},
+        2/h3/h2/{REGISTER (ext 1002)},
+        3/h2/h3/{200 OK},
+        5/h1/h2/{INVITE sip:1002@domain (SDP offer)},
+        6/h2/h3/{INVITE sip:1002@... (SDP offer\, ré-INVITE B-leg)},
+        7/h3/h2/{180 Ringing},
+        8/h2/h1/{180 Ringing},
+        9/h3/h2/{200 OK (SDP answer)},
+        10/h2/h1/{200 OK (SDP answer)},
+        11/h1/h2/{ACK},
+        12/h2/h3/{ACK + record_session start}
+    }{%
+        \draw[flow] ([yshift=-\y*0.55cm]\src.south) -- node[sep]{\msg} ([yshift=-\y*0.55cm]\dst.south);
+    }
+
+    \draw[flow, dashed, draw=caccent, very thick] ([yshift=-13*0.55cm]h1.south) -- node[sep,fill=caccent!10]{\color{caccent}\textbf{RTP/SRTP audio bidirectionnel}} ([yshift=-13*0.55cm]h3.south);
+
+\end{tikzpicture}
+\captionof{figure}{Séquence SIP simplifiée d'un appel 1001~$\rightarrow$~1002.}
+\end{center}
+
+\subsection{Points clés de la signalisation}
+
+\begin{itemize}[leftmargin=2em,itemsep=0.3em]
+    \item \textbf{Authentification SIP Digest} : à chaque \texttt{REGISTER}, FreeSWITCH renvoie un \texttt{401 Unauthorized} avec un \emph{nonce}. Le navigateur recalcule \texttt{HA1 = MD5(extension:domain:password)} puis répond. La sécurité repose donc sur le mot de passe partagé \texttt{1234}.
+    \item \textbf{Comportement B2BUA} : FreeSWITCH ne « relaie » pas l'INVITE ; il agit en \emph{Back-to-Back User Agent}. Il termine la jambe A, lance une jambe B, et fait le pont. C'est ce qui permet l'enregistrement \texttt{record\_session} : FreeSWITCH voit le media des deux côtés.
+    \item \textbf{ICE / SRTP} : la négociation des candidats ICE et le passage en SRTP sont gérés automatiquement par WebRTC dans le navigateur et par le profil \texttt{internal} de FreeSWITCH (\texttt{wss-binding}, \texttt{rtp-secure-media=optional}).
+\end{itemize}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Résultats obtenus}
+
+\subsection{Fonctionnalités validées}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Appel sortant et appel entrant entre deux onglets navigateurs.
+    \item Acceptation, refus, raccrochage et mise en sourdine.
+    \item Enregistrement WAV horodaté dans \texttt{freeswitch/recordings/YYYY-MM-DD/}.
+    \item Démarrage en moins d'une minute via \texttt{docker compose up}.
+\end{itemize}
+
+\subsection{Limites identifiées}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Limite} & \textbf{Conséquence}\\
+\midrule
+Utilisateurs codés en dur (XML) & Toute modification = redéploiement de FreeSWITCH.\\
+Mot de passe partagé \texttt{1234} & Aucune confidentialité, pas adapté à un environnement multi-utilisateurs.\\
+Aucune persistance & Pas d'historique d'appels, pas de présence, pas de profil.\\
+Un seul FreeSWITCH & Point unique de défaillance ; capacité plafonnée par les ressources d'une seule VM.\\
+WebSocket exposé directement & Pas de terminaison TLS, pas de \emph{rate limiting}, pas de \emph{sticky session}.\\
+\bottomrule
+\end{tabularx}
+
+\subsection{Cas d'usage approprié}
+Cette version est parfaitement adaptée à :
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item un \textbf{POC} de démonstration interne (présentation client, hackathon) ;
+    \item un \textbf{environnement de développement} où l'on veut éprouver une nouvelle UI sans s'embarrasser d'un IAM ;
+    \item un \textbf{outillage de test} pour générer des \texttt{.wav} et valider une fonction métier en aval (transcription, analytique).
+\end{itemize}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Conclusion}
+
+La version \texttt{static-2-personnes} démontre qu'un appel audio temps réel entre navigateurs est réalisable avec une stack remarquablement compacte : \textbf{deux conteneurs}, \textbf{quatre fichiers de configuration}, et environ \textbf{300 lignes de JavaScript} côté client. C'est cette simplicité qui en fait le point de départ idéal pour le projet : tous les choix techniques fondateurs (WebRTC, JsSIP, FreeSWITCH, dialplan XML, enregistrement WAV) y sont posés.
+
+La suite des itérations ne remettra pas en cause ces choix. Elle s'attaquera aux limites identifiées ci-dessus : inscription dynamique des utilisateurs (étape~1), scalabilité horizontale et séparation signalisation/média (étape~2), industrialisation Kubernetes (étape~3).
+
+\end{document}

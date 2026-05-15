@@ -1,0 +1,515 @@
+\documentclass[11pt,a4paper]{article}
+% ── Préambule commun aux rapports — solution-appels ─────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,fit,backgrounds}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{cprimary}{HTML}{0F4C81}
+\definecolor{caccent}{HTML}{C84B31}
+\definecolor{cmuted}{HTML}{6C757D}
+\definecolor{cbg}{HTML}{F8F9FA}
+\definecolor{ccode}{HTML}{1E1E2E}
+\definecolor{ckey}{HTML}{D7BA7D}
+\definecolor{cstr}{HTML}{CE9178}
+\definecolor{ccmt}{HTML}{6A9955}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=cprimary,
+    urlcolor=caccent,
+    citecolor=cprimary,
+    pdfborder={0 0 0}
+}
+
+\titleformat{\section}{\Large\bfseries\color{cprimary}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{cprimary!85!black}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{cmuted}}{\thesubsubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
+\fancyhead[R]{\small solution-appels}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\lstdefinelanguage{yamlx}{
+    keywords={apiVersion,kind,metadata,spec,name,namespace,replicas,selector,template,containers,image,ports,env,volumeMounts,volumes,configMap,hostPath,strategy,type,services,build,context,dockerfile,image,restart,depends_on,environment,ports,volumes,healthcheck,networks},
+    keywordstyle=\color{ckey}\bfseries,
+    sensitive=true,
+    morecomment=[l]{\#},
+    commentstyle=\color{ccmt}\itshape,
+    morestring=[b]",
+    stringstyle=\color{cstr},
+}
+
+\lstdefinestyle{codeblock}{
+    backgroundcolor=\color{ccode},
+    basicstyle=\ttfamily\footnotesize\color{white},
+    commentstyle=\color{ccmt}\itshape,
+    keywordstyle=\color{ckey}\bfseries,
+    numbers=left,
+    numberstyle=\tiny\color{cmuted},
+    stepnumber=1,
+    numbersep=8pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    breaklines=true,
+    breakatwhitespace=true,
+    captionpos=b,
+    frame=single,
+    rulecolor=\color{ccode},
+    framesep=4pt,
+}
+
+\lstdefinestyle{inlineblock}{
+    backgroundcolor=\color{cbg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{cprimary}\bfseries,
+    commentstyle=\color{cmuted}\itshape,
+    stringstyle=\color{caccent},
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=true,
+    frame=leftline,
+    rulecolor=\color{cprimary},
+    xleftmargin=10pt,
+    framesep=6pt,
+}
+
+\lstset{style=codeblock}
+
+\newcommand{\info}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{cbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{cprimary}Info :} #1}}%
+    \end{minipage}\end{center}}
+
+\newcommand{\warn}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{caccent!15}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{caccent}Attention :} #1}}%
+    \end{minipage}\end{center}}
+
+% Styles TikZ
+\tikzset{
+    component/.style={
+        rectangle, rounded corners=3pt, draw=cprimary, thick,
+        fill=white, minimum width=2.5cm, minimum height=1cm,
+        align=center, font=\small\bfseries
+    },
+    db/.style={
+        cylinder, draw=caccent, thick, fill=white, aspect=0.3,
+        shape border rotate=90, minimum width=1.8cm, minimum height=1.4cm,
+        align=center, font=\small\bfseries, text=caccent
+    },
+    user/.style={
+        rectangle, rounded corners=12pt, draw=cmuted, very thick,
+        fill=cbg, minimum width=2cm, minimum height=0.9cm,
+        align=center, font=\small\bfseries\itshape
+    },
+    flow/.style={-{Latex[length=2.5mm]}, thick, draw=cprimary},
+    flowback/.style={-{Latex[length=2.5mm]}, thick, draw=caccent, dashed},
+    boundary/.style={
+        rectangle, rounded corners=6pt, draw=cmuted, dashed,
+        inner sep=10pt, fill=cbg!50
+    },
+    sep/.style={font=\footnotesize\itshape\color{cmuted}, midway, fill=white, inner sep=2pt}
+}
+
+
+\title{\Huge\bfseries\color{cprimary} Étape 3 — Industrialisation Kubernetes \\[0.4em]
+\Large\mdseries Déploiement k3d, hostNetwork, init-containers, monitoring et enregistrement persistant}
+\author{\Large Branche : \texttt{etape3-scalabilite-k8s}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\vspace{1em}
+\begin{center}
+\begin{minipage}{0.85\linewidth}
+\textit{\small Ce rapport documente la dernière itération du projet \texttt{solution-appels} : le portage complet de la stack distribuée sur Kubernetes via k3d. Le défi est moins fonctionnel que \emph{topologique} : tous les composants doivent coexister dans un cluster, partager un \og service mesh \fg{} interne, exposer les bons ports vers l'hôte, et continuer à propager correctement la signalisation SIP et le media RTP malgré la couche réseau supplémentaire qu'apporte Kubernetes.}
+\end{minipage}
+\end{center}
+
+\vspace{1.5em}
+\tableofcontents
+\newpage
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Objectifs et contraintes}
+
+\subsection{Pourquoi Kubernetes ?}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Scaling horizontal} sur plusieurs nœuds : passer de 2 à $N$ instances FreeSWITCH par une simple commande.
+    \item \textbf{Self-healing} : un pod qui tombe est relancé automatiquement.
+    \item \textbf{Rolling updates} : déployer une nouvelle version sans interruption visible.
+    \item \textbf{Observabilité standard} : Prometheus + Grafana s'intègrent nativement.
+    \item \textbf{Portabilité} : la même définition tourne en local (k3d), en pré-prod (kind) et en prod (EKS/GKE/AKS).
+\end{itemize}
+
+\subsection{Contraintes spécifiques}
+La VoIP n'est pas un \og workload Kubernetes typique \fg. Trois contraintes guident toute la conception :
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Le media (RTP) traverse l'overlay réseau Kubernetes seulement avec difficulté}. CNI Flannel / Calico ajoutent une encapsulation qui dégrade la latence. Solution choisie : \texttt{hostNetwork=true} pour FreeSWITCH et Kamailio, ce qui les fait écouter directement sur l'IP du nœud.
+    \item \textbf{Plus de \og \texttt{host.docker.internal} \fg}. En cluster, les pods ne voient pas le navigateur. On passe par des \texttt{NodePort} et l'IP du nœud.
+    \item \textbf{Les ICE candidates doivent advertiser une IP routable}. Si FreeSWITCH advertise \texttt{127.0.0.1} ou son IP de pod overlay, la négociation WebRTC échoue. Il faut injecter l'IP \emph{du nœud} dans \texttt{vars.xml} avant le démarrage du processus.
+\end{enumerate}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Architecture Kubernetes}
+
+\subsection{Vue topologique}
+
+\begin{center}
+\begin{tikzpicture}[node distance=1cm and 1.3cm, scale=0.88, every node/.style={transform shape}]
+    \node[user] (b) {Navigateur\\\footnotesize Windows};
+
+    \node[component, right=1.5cm of b] (nx) {nginx-web\\\footnotesize NodePort 30080};
+
+    \node[component, right=1.3cm of nx, fill=cprimary!12] (kam) {kamailio\\\footnotesize hostNetwork\\5080/5088};
+
+    \node[component, above right=0.2cm and 1.2cm of kam] (fs1) {freeswitch-1\\\footnotesize hostNetwork};
+    \node[component, below right=0.2cm and 1.2cm of kam, dashed, draw=cmuted] (fs2) {\textcolor{cmuted}{freeswitch-2}\\\footnotesize \emph{scalable}};
+
+    \node[component, below=2.3cm of nx, fill=caccent!8, draw=caccent] (us) {users-service\\\footnotesize Deployment};
+    \node[component, right=0.7cm of us] (redis) {redis};
+    \node[component, right=0.7cm of redis] (pgb) {pgbouncer};
+    \node[db, right=0.7cm of pgb] (pg) {postgres\\\footnotesize StatefulSet};
+
+    \node[component, below=1.8cm of pg, fill=cprimary!8] (prom) {prometheus\\\footnotesize 30390};
+    \node[component, left=0.7cm of prom, fill=cprimary!8] (graf) {grafana\\\footnotesize 30030};
+
+    \draw[flow] (b) -- node[sep,sloped]{30080 HTTP} (nx);
+    \draw[flow] (b) to[bend right=20] node[sep,sloped,below]{30066 WS SIP} (kam);
+    \draw[flow] (nx) -- node[sep]{ClusterIP} (us);
+    \draw[flow] (kam) -- node[sep,sloped]{kamailio-direct} (fs1);
+    \draw[flow] (kam) -- node[sep,sloped,below]{} (fs2);
+    \draw[flow, draw=caccent] (fs1) to[bend left=12] node[sep,sloped,below]{xml\_curl} (us);
+
+    \draw[flow] (us) -- (redis);
+    \draw[flow] (us) -- (pgb);
+    \draw[flow] (pgb) -- (pg);
+    \draw[flow] (kam) to[out=-90, in=90] node[sep,fill=cprimary!10]{auth\_db} (pgb);
+
+    \draw[flow] (graf) -- (prom);
+    \draw[flow, dashed, draw=cmuted] (prom) to[bend left=10] node[sep,below,sloped]{scrape /metrics} (us);
+
+    \begin{scope}[on background layer]
+      \node[fit=(nx)(kam)(fs1)(fs2)(us)(redis)(pgb)(pg)(prom)(graf), draw=cprimary, dashed, rounded corners=10pt, inner sep=14pt,
+            label={[font=\footnotesize\color{cprimary}, anchor=south]above:Namespace \texttt{calls} (k3d node)}] {};
+    \end{scope}
+\end{tikzpicture}
+\captionof{figure}{Topologie K8s : chaque rectangle = un Deployment/StatefulSet, chaque flèche = un Service ClusterIP ou un NodePort.}
+\end{center}
+
+\subsection{Inventaire des manifests}
+Tous les manifests sont dans \texttt{k8s/local/} et sont numérotés pour respecter l'ordre d'application :
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Fichier} & \textbf{Contenu}\\
+\midrule
+\texttt{00-namespace.yaml}      & Namespace \texttt{calls}.\\
+\texttt{01-configmaps.yaml}     & \texttt{nginx-config}, \texttt{kamailio-cfg}, \texttt{postgres-init-sql}, \texttt{freeswitch-dialplan}, \texttt{freeswitch-internal-profile}, \texttt{prometheus-config}.\\
+\texttt{02-secrets.yaml}        & \texttt{calls-secrets} (mot de passe DB, clé AES, etc.).\\
+\texttt{03-postgres.yaml}       & StatefulSet + PVC + Service.\\
+\texttt{04-redis.yaml}          & Deployment + Service.\\
+\texttt{05-users-service.yaml}  & Deployment ($\geq$1 replica) + Service + endpoints \texttt{/metrics}.\\
+\texttt{06-freeswitch.yaml}     & Deployment \texttt{hostNetwork} + initContainer + hostPath recordings + override config.\\
+\texttt{07-kamailio.yaml}       & Deployment \texttt{hostNetwork} + Service ClusterIP + Service headless \texttt{kamailio-direct}.\\
+\texttt{08-nginx-web.yaml}      & Deployment NGINX (HTTP) + Deployment web (Node) + Service NodePort 30080.\\
+\texttt{09-monitoring.yaml}     & Prometheus + Grafana.\\
+\texttt{10-grafana-provisioning.yaml} & ConfigMaps datasource + dashboard prêts.\\
+\bottomrule
+\end{tabularx}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Difficultés réseau et solutions}
+
+\subsection{Le piège \texttt{hostNetwork} + ClusterIP}
+Les pods en \texttt{hostNetwork=true} partagent la pile réseau du nœud. \textbf{Ils ne peuvent pas atteindre les \texttt{ClusterIP}} de Kubernetes (ils n'ont pas de table iptables côté pod).
+
+\paragraph{Symptôme} FreeSWITCH essaie de bridger vers \texttt{kamailio:5080;transport=tcp} (le ClusterIP). Échec, \texttt{503 NORMAL\_TEMPORARY\_FAILURE}.
+
+\paragraph{Solution} Créer un \textbf{Service \emph{headless}} (\texttt{kamailio-direct}) qui ne possède pas de ClusterIP. Le DNS interne résout vers les \emph{IPs de pod} directement, et le pod FreeSWITCH (en hostNetwork = IP du nœud) peut les atteindre.
+
+\begin{lstlisting}[language=yamlx, caption={Service headless pour bypass ClusterIP}]
+apiVersion: v1
+kind: Service
+metadata:
+  name:      kamailio-direct
+  namespace: calls
+spec:
+  clusterIP: None              # <- headless
+  selector:  { app: kamailio }
+  ports:
+    - name: sip-udp
+      port: 5080
+      protocol: UDP
+\end{lstlisting}
+
+\warn{Sofia (le SIP stack de FreeSWITCH) n'applique pas les \emph{search domains} de \texttt{/etc/resolv.conf}. Il faut donner le FQDN complet : \texttt{kamailio-direct.calls.svc.cluster.local}.}
+
+\subsection{IP de binding dynamique pour FreeSWITCH}
+Avec \texttt{hostNetwork=true} et \texttt{local\_ip\_v4=auto}, FreeSWITCH voit \emph{trop d'interfaces} et finit par binder sur \texttt{127.0.0.1}. Conséquence : aucun trafic SIP entrant.
+
+\paragraph{Solution} Un \textbf{initContainer} qui détecte l'IP du nœud via la Downward API et écrit \texttt{vars.xml} dans un \texttt{emptyDir} partagé :
+
+\begin{lstlisting}[language=yamlx, caption={Init-container : injection du HOST\_IP}]
+initContainers:
+  - name: render-config
+    image: busybox:1.36
+    env:
+      - name: HOST_IP
+        valueFrom:
+          fieldRef:
+            fieldPath: status.hostIP        # <- Downward API
+    command:
+      - sh
+      - -c
+      - |
+        cat > /rendered/vars.xml <<EOF
+        <X-PRE-PROCESS cmd="set" data="domain=localhost"/>
+        <X-PRE-PROCESS cmd="set" data="local_ip_v4=${HOST_IP}"/>
+        <X-PRE-PROCESS cmd="set" data="external_rtp_ip=${HOST_IP}"/>
+        <X-PRE-PROCESS cmd="set" data="external_sip_ip=${HOST_IP}"/>
+        <X-PRE-PROCESS cmd="set" data="recordings_dir=/var/lib/freeswitch/recordings"/>
+        <X-PRE-PROCESS cmd="set" data="rtp_start_port=20000"/>
+        <X-PRE-PROCESS cmd="set" data="rtp_end_port=20100"/>
+        EOF
+    volumeMounts:
+      - { name: fs-rendered, mountPath: /rendered }
+\end{lstlisting}
+
+Cet \texttt{emptyDir} est ensuite monté en \emph{subPath} sur \texttt{/usr/share/freeswitch/conf/vanilla/vars.xml}. L'entrypoint FreeSWITCH copie \texttt{vanilla/*} vers \texttt{/etc/freeswitch/*} au démarrage, ce qui propage notre version.
+
+\subsection{Override du dialplan et du profil SIP}
+On évite de rebuilder l'image pour chaque modification de configuration : on monte deux \texttt{ConfigMap} en subPath :
+
+\begin{lstlisting}[language=yamlx, caption={Override dialplan + profil SIP via ConfigMap}]
+volumeMounts:
+  - name:      freeswitch-dialplan
+    mountPath: /usr/share/freeswitch/conf/vanilla/dialplan/default.xml
+    subPath:   default.xml
+  - name:      freeswitch-internal-profile
+    mountPath: /usr/share/freeswitch/conf/vanilla/sip_profiles/internal.xml
+    subPath:   internal.xml
+  - name:      fs-rendered
+    mountPath: /usr/share/freeswitch/conf/vanilla/vars.xml
+    subPath:   vars.xml
+\end{lstlisting}
+
+\subsection{Routage des in-dialog SIP via Path}
+WebSocket SIP impose une difficulté supplémentaire : quand un BYE part de FreeSWITCH vers le navigateur, il faut savoir \emph{par quelle connexion WebSocket} l'envoyer. Le module \texttt{path} de Kamailio gère ça :
+
+\begin{lstlisting}[language=, caption={Kamailio : enregistrement du Path WS au REGISTER}]
+modparam("registrar", "use_path",  1)
+modparam("registrar", "path_mode", 0)
+
+route[REGISTER] {
+    if (!www_authorize("localhost", "users")) {
+        www_challenge("localhost", "0");
+        exit;
+    }
+    if ($proto == "ws" || $proto == "wss") {
+        add_path_received();      # memorise l'origine WS dans usrloc
+    }
+    if (!save("location")) sl_reply_error();
+    exit;
+}
+\end{lstlisting}
+
+Et au moment du BYE entrant depuis FreeSWITCH (port 5080), on déclenche \texttt{lookup("location")} pour réinjecter cette information :
+
+\begin{lstlisting}[language=, caption={Kamailio : routage des in-dialog vers WS}]
+if (has_totag()) {
+    if (loose_route()) {
+        # Requete venant de FS (port 5080) destinee au navigateur
+        if ($Rp == 5080 && ($rm == "BYE" || $rm == "INVITE"
+                          || $rm == "UPDATE" || $rm == "ACK")) {
+            lookup("location");
+        }
+        route(RELAY);
+    } else {
+        sl_send_reply("404", "Not Here");
+    }
+    exit;
+}
+\end{lstlisting}
+
+\info{Sans cette logique conditionnelle, le BYE de l'appelé partait en UDP vers une IP de pod, et le navigateur ne raccrochait jamais côté UI (cleanup via timeout WebRTC après $\sim$30~s).}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Déploiement \og Recreate \fg}
+
+\subsection{Problème}
+Avec \texttt{hostNetwork=true}, les ports sont fixés sur le nœud. Un \emph{rolling update} crée un nouveau pod \emph{avant} de tuer l'ancien : les deux pods se battent pour \texttt{0.0.0.0:5080} et le nouveau reste \texttt{Pending}.
+
+\subsection{Solution}
+On force la stratégie \texttt{Recreate} pour FreeSWITCH et Kamailio :
+
+\begin{lstlisting}[language=yamlx, caption={Stratégie de déploiement pour les pods hostNetwork}]
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate            # tue l'ancien avant de creer le nouveau
+  selector:
+    matchLabels: { app: freeswitch }
+\end{lstlisting}
+
+\warn{Conséquence : la signalisation \emph{est} interrompue pendant le redéploiement (typiquement 5–10\,s). En production multi-nœuds, on aurait plutôt une StatefulSet avec un pod par nœud et un service de niveau supérieur (DNS round-robin externe ou \texttt{ExternalDNS}) pour ne jamais perdre toutes les instances en même temps.}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Enregistrements persistants}
+
+\subsection{Problématique}
+Initialement les recordings étaient écrits dans une \texttt{PersistentVolumeClaim} k3d, donc invisible depuis le poste Windows hôte.
+
+\subsection{Solution : bind mount k3d}
+Au moment de la création du cluster, on \emph{bind mount} le dossier hôte sur le nœud k3d :
+
+\begin{lstlisting}[language=PowerShell, caption={Création du cluster avec bind mount (extrait \texttt{deploy.ps1})}]
+k3d cluster create calls `
+    --servers 1 `
+    --volume "${recordings}:/data/recordings@server:0" `
+    --port "30003:30003@server:0" `
+    --port "30030:30030@server:0" `
+    --port "30066:30066@server:0" `
+    --port "30080:30080@server:0" `
+    --port "30390:30390@server:0" `
+    --k3s-arg "--disable=traefik@server:0"
+\end{lstlisting}
+
+Et dans le manifest FreeSWITCH on utilise un \texttt{hostPath} pointant sur \texttt{/data/recordings} :
+
+\begin{lstlisting}[language=yamlx, caption={Volume hostPath = bind mount vers Windows}]
+volumes:
+  - name: recordings
+    hostPath:
+      path: /data/recordings    # <- bind mounte vers C:\...\recordings
+      type: DirectoryOrCreate
+\end{lstlisting}
+
+\info{Résultat : chaque appel termine sa session avec un \texttt{.wav} qui apparaît directement dans \texttt{C:\textbackslash Users\textbackslash PC\textbackslash solution-appels\textbackslash freeswitch\textbackslash recordings\textbackslash YYYY-MM-DD\textbackslash}, sans \texttt{kubectl cp}.}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Observabilité}
+
+\subsection{Stack Prometheus + Grafana}
+Le namespace \texttt{calls} embarque deux composants supplémentaires :
+
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Prometheus} (NodePort 30390) — scrape les endpoints \texttt{/metrics} du \texttt{users-service} (instrumenté avec \texttt{prom-client}).
+    \item \textbf{Grafana} (NodePort 30030) — provisionné automatiquement par ConfigMap avec une datasource Prometheus et un dashboard \og calls \fg.
+\end{itemize}
+
+\subsection{Métriques exposées par \texttt{users-service}}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \texttt{users\_registered\_total} — compteur cumulé d'inscriptions.
+    \item \texttt{users\_xml\_curl\_requests\_total\{cache="hit|miss"\}} — taux de cache hit pour \texttt{mod\_xml\_curl}.
+    \item \texttt{http\_request\_duration\_seconds} — distribution des temps de réponse REST.
+\end{itemize}
+
+\subsection{Health checks}
+Chaque Deployment expose des \texttt{readinessProbe} et \texttt{livenessProbe} :
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \texttt{users-service} : \texttt{GET /health} sur le port 3001 ;
+    \item \texttt{postgres} : \texttt{pg\_isready} ;
+    \item \texttt{redis} : \texttt{redis-cli ping} ;
+    \item \texttt{nginx-web} : \texttt{GET /nginx-health}.
+\end{itemize}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Script de déploiement \texttt{deploy.ps1}}
+
+Le script PowerShell \texttt{k8s/local/deploy.ps1} automatise l'ensemble :
+
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item Vérification des prérequis (Docker, kubectl, k3d/kind/minikube).
+    \item Création (ou recréation, via \texttt{-RecreateCluster}) du cluster k3d avec les bons \emph{port-mappings} et bind mounts.
+    \item Patch du \texttt{kubeconfig} pour remplacer \texttt{host.docker.internal} par \texttt{localhost} (problème de résolution sous certains shells Windows).
+    \item Build local des images Docker (\texttt{calls-users-service:local}, \texttt{calls-freeswitch:local}, \texttt{calls-kamailio:local}, \texttt{calls-web:local}).
+    \item Import direct dans k3d (pas de registry intermédiaire).
+    \item Application séquentielle des manifests 00 à 10.
+    \item Affichage des URLs d'accès (\texttt{http://localhost:30080}, \texttt{ws://localhost:30066}, etc.).
+\end{enumerate}
+
+\info{Une seule commande remonte toute la stack : \texttt{./k8s/local/deploy.ps1 -Target k3d -RecreateCluster -WithMonitoring}.}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Validation et résultats}
+
+\subsection{Tests réalisés}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Deux navigateurs en \texttt{http://localhost:30080} : inscription, connexion, appel sortant, appel entrant, sourdine, raccrochage des deux côtés.
+    \item Vérification SIP : \texttt{fs\_cli -x "sofia status profile internal"} (binding sur 172.18.0.3:5062), \texttt{show registrations} (les deux extensions \texttt{REGISTERED}).
+    \item Vérification du flux media : ICE candidates dans le SDP avec l'IP \texttt{172.18.0.3} (= IP du nœud).
+    \item Hangup propre : pas de \og Media Interrompu \fg{} côté UI, le BYE se propage en moins de 200~ms.
+    \item Enregistrement WAV apparaissant en direct dans \texttt{freeswitch/recordings/2026-05-14/}.
+\end{itemize}
+
+\subsection{Bénéfices observés vs étape~2}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+\textbf{Aspect} & \textbf{Étape 2 (Compose)} & \textbf{Étape 3 (K8s)}\\
+\midrule
+Scaling FreeSWITCH & Editer YAML + redémarrer & \texttt{kubectl scale deployment freeswitch} (multi-nœuds requis)\\
+Redémarrage d'un service & Compose restart (chaîne brisée) & K8s rolling restart, dépendances respectées\\
+Observabilité & Logs Docker à la main & Prometheus + Grafana, métriques structurées\\
+Mise à jour & Down/up, downtime visible & Rolling update, \emph{readiness gates}\\
+Portabilité prod & Manuelle (rewriter les compose) & Mêmes manifests sur EKS/GKE/AKS\\
+\bottomrule
+\end{tabularx}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Limites et axes d'évolution}
+
+\subsection{Ce qui reste à industrialiser}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Pas de TLS} (\texttt{wss://}, \texttt{https://}) : à ajouter avec un Ingress + cert-manager.
+    \item \textbf{Pas de RTPengine} : c'est encore FreeSWITCH qui port-mappe le RTP. Un RTPengine dédié hostNetwork/SR-IOV ouvre la voie à 1000+ appels simultanés.
+    \item \textbf{Pas d'autoscaling} : ajouter HPA (Horizontal Pod Autoscaler) sur \texttt{users-service}.
+    \item \textbf{Pas de réplication active Kamailio} : configurer le module \texttt{dmq} pour synchroniser \texttt{usrloc} entre instances.
+    \item \textbf{Persistance des recordings} : actuellement \texttt{hostPath}. Pour de la prod, basculer sur un \texttt{PersistentVolume} cloud (EBS / Azure Disk) ou un object store (S3 / MinIO).
+\end{itemize}
+
+\subsection{Roadmap d'évolution naturelle}
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item Multi-cluster ou \emph{multi-zone} pour la haute disponibilité géographique.
+    \item Bus d'événements (Kafka ou NATS) pour publier \texttt{call.started}, \texttt{call.ended}, \texttt{recording.uploaded}.
+    \item Intégration d'un IAM (Keycloak) pour remplacer l'inscription anonyme par une authentification fédérée.
+    \item Service de transcription asynchrone consommant les \texttt{.wav} (Whisper, AWS Transcribe).
+\end{enumerate}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Conclusion}
+
+L'étape~3 finalise le passage d'un \emph{POC} à une \emph{architecture cible}. La stack est maintenant :
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Reproductible} : une commande, un cluster fonctionnel.
+    \item \textbf{Auditée} : tout est versionné dans \texttt{k8s/local/}.
+    \item \textbf{Observable} : Prometheus + Grafana sortis du carton.
+    \item \textbf{Évolutive} : ajouter une instance FreeSWITCH = \texttt{kubectl scale} (et un nœud).
+\end{itemize}
+
+Les difficultés ont moins été \emph{fonctionnelles} que \emph{topologiques} : \texttt{hostNetwork} vs ClusterIP, IP advertising pour WebRTC, routage des in-dialog par Path. Une fois ces patterns maîtrisés, l'architecture devient prête à recevoir les fonctionnalités métier de plus haut niveau (transcription, analytics, IVR, file d'attente). C'est le sujet du rapport de synthèse qui clôt ce dossier.
+
+\end{document}
