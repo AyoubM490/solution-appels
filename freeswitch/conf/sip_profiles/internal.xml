@@ -21,10 +21,12 @@
     <!-- FreeSWITCH ecoute sur l'IP interne du conteneur -->
     <param name="rtp-ip" value="$${local_ip_v4}"/>
     <param name="sip-ip" value="$${local_ip_v4}"/>
-    <!-- Docker Desktop Windows: on annonce 127.0.0.1 dans le SDP/ICE
-         car Docker Desktop mappe les ports UDP sur localhost de l'hote -->
     <param name="ext-rtp-ip" value="$${ext_ip}"/>
-    <param name="ext-sip-ip" value="$${ext_ip}"/>
+    <!-- ext-sip-ip must use the local Docker IP, not the public IP.
+         Port 5062 is not exposed on the host — Kamailio reaches FS only via
+         the internal Docker network. Using ext_ip here causes Kamailio to try
+         187.127.86.27:5062 for ACK/BYE routing → Connection refused. -->
+    <param name="ext-sip-ip" value="$${local_ip_v4}"/>
     <param name="nonce-ttl" value="60"/>
     <param name="auth-calls" value="true"/>
     <!-- Trust calls from Kamailio (Docker internal network 172.16/12) without
