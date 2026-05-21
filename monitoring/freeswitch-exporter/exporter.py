@@ -24,7 +24,7 @@ def query_channels(name):
         c = docker_client.containers.get(name)
         if c.status != "running":
             return None
-        result = c.exec_run(["fs_cli", "-x", "show channels count"], timeout=5)
+        result = c.exec_run(["fs_cli", "-x", "show channels count"])
         m = re.search(r"^(\d+)", result.output.decode("utf-8", errors="replace"), re.M)
         return int(m.group(1)) if m else 0
     except Exception as e:
