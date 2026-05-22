@@ -47,11 +47,25 @@ let ringtoneInterval;
 // ── Debug ────────────────────────────────────────────────────────────────────
 
 const DEBUG_CALLS = true;
+const debugPanel  = document.getElementById("debugPanel");
+
 function debugLog(event, payload) {
   if (!DEBUG_CALLS) return;
   const ts = new Date().toISOString();
   if (payload === undefined) console.log(`[CALL][${ts}] ${event}`);
   else console.log(`[CALL][${ts}] ${event}`, payload);
+}
+
+function showDebug(msg, level = "info") {
+  const ts  = new Date().toLocaleTimeString();
+  const col = level === "error" ? "#f66" : level === "warn" ? "#fa0" : "#8f8";
+  console.log(`[DBG][${ts}] ${msg}`);
+  if (!debugPanel) return;
+  const div = document.createElement("div");
+  div.style.color = col;
+  div.textContent = `[${ts}] ${msg}`;
+  debugPanel.insertBefore(div, debugPanel.firstChild);
+  while (debugPanel.children.length > 30) debugPanel.removeChild(debugPanel.lastChild);
 }
 
 // ── Vérification JsSIP ───────────────────────────────────────────────────────
@@ -192,6 +206,9 @@ function attachRemoteAudioTrack(session) {
   const bindConnectionWatch = (pc) => {
     const checkState = () => {
       const state = pc.connectionState || pc.iceConnectionState;
+      const lvl   = (state === "failed" || state === "closed") ? "error"
+                  : (state === "connected" || state === "completed") ? "info" : "warn";
+      showDebug(`ICE/conn: ${state} (ice=${pc.iceConnectionState})`, lvl);
       debugLog("webrtc.state", {
         state, connectionState: pc.connectionState,
         iceConnectionState: pc.iceConnectionState,
@@ -301,10 +318,12 @@ function bindSessionEvents(session) {
   });
 
   session.on("ended", (event) => {
-    debugLog("sip.ended", { cause: event?.cause });
+    const cause = event?.cause || "";
+    debugLog("sip.ended", { cause });
+    showDebug(`[session] ended — ${cause || "no cause"}`, "warn");
     stopIncomingRingtone();
     session.__callEstablished = false;
-    callState.textContent     = event?.cause ? `Appel terminé (${event.cause})` : "Appel terminé";
+    callState.textContent     = cause ? `Appel terminé (${cause})` : "Appel terminé";
     currentSession            = null;
     pendingIncomingSession    = null;
     remoteAudio.srcObject     = null;
@@ -312,12 +331,13 @@ function bindSessionEvents(session) {
   });
 
   session.on("failed", (event) => {
-    debugLog("sip.failed", { cause: event?.cause });
+    const cause = event?.cause || "inconnu";
+    debugLog("sip.failed", { cause });
+    showDebug(`[session] failed — ${cause}`, "error");
     stopIncomingRingtone();
     session.__callEstablished = false;
-    const cause = event?.cause || "inconnu";
     callState.textContent = ["Canceled", "Rejected", "Terminated", "Bye"].includes(cause)
-      ? "Appel terminé" : `Échec appel : ${cause}`;
+      ? `Appel terminé (${cause})` : `Échec appel : ${cause}`;
     currentSession         = null;
     pendingIncomingSession = null;
     remoteAudio.srcObject  = null;
@@ -326,17 +346,21 @@ function bindSessionEvents(session) {
 }
 
 function bindIncomingSessionEvents(session) {
-  const cleanup = (msg) => {
+  const cleanup = (msg, ev) => {
+    // If bindSessionEvents already claimed this session, let it handle cleanup
+    if (session.__eventsBound) return;
+    const cause = ev?.cause || "";
+    showDebug(`[incoming] ${msg}${cause ? " — " + cause : ""}`, cause ? "warn" : "info");
     stopIncomingRingtone();
     if (currentSession === session) {
       currentSession = null; remoteAudio.srcObject = null;
     }
     if (pendingIncomingSession === session) pendingIncomingSession = null;
-    callState.textContent = msg;
+    callState.textContent = cause ? `${msg} (${cause})` : msg;
     updateButtons();
   };
-  session.on("ended",  () => cleanup("Appel terminé"));
-  session.on("failed", () => cleanup("Appel entrant annulé"));
+  session.on("ended",  (ev) => cleanup("Appel terminé", ev));
+  session.on("failed", (ev) => cleanup("Appel entrant annulé", ev));
 }
 
 // ── Autocomplete générique ───────────────────────────────────────────────────
@@ -453,15 +477,34 @@ registerBtn.addEventListener("click", async () => {
       session_timers: false,
       register_expires: 600,
       connection_recovery_min_interval: 2,
-      connection_recovery_max_interval: 30
+      connection_recovery_max_interval: 30,
+      // Give the callee up to 2 minutes to answer before JsSIP auto-sends 480
+      no_answer_timeout: 120
     });
 
-    ua.on("registered", () => {
+    ua.on("registered", async () => {
       debugLog("ua.registered");
       registerState.textContent = `Connecté (${display_name})`;
       callState.textContent     = "Prêt à appeler";
-      registerBtn.disabled      = true; // déjà connecté
+      registerBtn.disabled      = true;
       updateButtons();
+
+      // Pré-demander la permission micro maintenant (avant tout appel entrant)
+      // pour éviter que getUserMedia échoue en plein appel.
+      showDebug("Test accès micro…");
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        stream.getTracks().forEach(t => t.stop());
+        showDebug("Micro OK — prêt pour les appels");
+      } catch (err) {
+        showDebug(`MICRO ERREUR: ${err.name}: ${err.message}`, "error");
+        callState.textContent = `Micro indisponible (${err.name}) — les appels audio ne fonctionneront pas`;
+      }
+
+      // Demander la permission pour les notifications de navigateur
+      if ("Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission().catch(() => {});
+      }
     });
 
     ua.on("unregistered", () => {
@@ -493,9 +536,21 @@ registerBtn.addEventListener("click", async () => {
         }
         pendingIncomingSession = session;
         bindIncomingSessionEvents(session);
-        callState.textContent = `Appel entrant de ${callerName(session)} — Accepter ou Refuser`;
+        const callerStr = callerName(session);
+        showDebug(`Appel entrant de ${callerStr}`);
+        callState.textContent = `Appel entrant de ${callerStr} — Accepter ou Refuser`;
         startIncomingRingtone();
         updateButtons();
+
+        // Notification navigateur (visible même si l'onglet n'est pas au premier plan)
+        if ("Notification" in window && Notification.permission === "granted") {
+          try {
+            new Notification(`Appel entrant de ${callerStr}`, {
+              body: "Cliquez sur Accepter dans l'application",
+              tag:  "incoming-call"
+            });
+          } catch (_) {}
+        }
         return;
       }
 
@@ -548,16 +603,30 @@ hangupBtn.addEventListener("click", () => {
 
 // ── Accepter ──────────────────────────────────────────────────────────────────
 
-acceptBtn.addEventListener("click", () => {
+acceptBtn.addEventListener("click", async () => {
   if (!pendingIncomingSession) return;
   debugLog("action.accept.click");
   const session      = pendingIncomingSession;
   stopIncomingRingtone();
   pendingIncomingSession = null;
   updateButtons();
+
+  // Vérifier l'accès micro avant de répondre pour obtenir un message d'erreur clair
+  showDebug("Accès micro avant réponse…");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    stream.getTracks().forEach(t => t.stop());
+    showDebug("Micro OK, réponse SIP…");
+  } catch (err) {
+    showDebug(`Micro ERREUR lors de l'acceptation: ${err.name}: ${err.message}`, "error");
+    callState.textContent = `Micro indisponible (${err.name}) — appel annulé`;
+    try { session.terminate({ status_code: 486, reason_phrase: "Busy Here" }); } catch (_) {}
+    return;
+  }
+
   session.answer(getPeerConnectionConfig());
   bindSessionEvents(session);
-  callState.textContent = "Appel accepté";
+  callState.textContent = "Connexion…";
 });
 
 // ── Refuser ───────────────────────────────────────────────────────────────────

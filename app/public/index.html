@@ -64,9 +64,19 @@
       <p id="callState">Aucun appel</p>
 
       <audio id="remoteAudio" autoplay></audio>
+
+      <!-- ── Panneau de diagnostic ── -->
+      <details id="debugDetails" style="margin-top:12px">
+        <summary style="cursor:pointer;font-size:0.85em;color:#888">Diagnostic</summary>
+        <div id="debugPanel" style="
+          margin-top:6px;font-size:0.78em;font-family:monospace;
+          max-height:180px;overflow-y:auto;background:#111;
+          color:#ccc;padding:6px 8px;border-radius:4px;line-height:1.6
+        "></div>
+      </details>
     </main>
 
     <script src="/jssip.browser.js"></script>
-    <script src="/app-clean.js?v=4"></script>
+    <script src="/app-clean.js?v=5"></script>
   </body>
 </html>
