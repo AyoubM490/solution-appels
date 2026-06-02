@@ -1,0 +1,12 @@
+﻿<include>
+  <domain name="$${domain}">
+    <params>
+      <!--
+        dial-string utilisé par FreeSWITCH pour joindre un utilisateur enregistré.
+        Les utilisateurs sont maintenant fournis dynamiquement par mod_xml_curl
+        (users-service) — plus aucun <user> statique ici.
+      -->
+      <param name="dial-string" value="{sip_invite_domain=$${domain},presence_id=${dialed_user}@${dialed_domain}}${sofia_contact(${dialed_user}@${dialed_domain})}"/>
+    </params>
+  </domain>
+</include>

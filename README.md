@@ -1,93 +1,96 @@
-# solution-appels
+﻿# Appels 1-to-1 (Node.js + FreeSWITCH)
 
+Application minimale pour appels audio entre **2 utilisateurs uniquement** :
+- extension `1001`
+- extension `1002`
 
+Fonctionnalités :
+- appel sortant / entrant
+- boutons **Accepter** / **Refuser** pour appel entrant
+- bouton **muet micro**
+- enregistrement automatique en **WAV** (PCM, fiable sans `mod_shout` / MP3)
 
-## Getting started
+## Pourquoi `SIP_SERVER` et le domaine FreeSWITCH
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Avec FreeSWITCH dans Docker, un REGISTER en `sip:1002@localhost` peut faire que le serveur tente de joindre le contact « localhost » **depuis le conteneur**, donc pas le navigateur sur l’hôte : l’appel entrant ne sonne pas.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+**Correction appliquée** : le navigateur charge `/config` (Node). Le **domaine SIP** (`sip:user@…`) doit rester aligné avec `domain` dans `freeswitch/conf/vars.xml` (souvent `host.docker.internal`). Le **WebSocket SIP** va **directement** sur FreeSWITCH : depuis la page en `http://localhost:3000`, JsSIP utilise en général `ws://127.0.0.1:5066` (port **5066/tcp** publié par Docker sur la machine). Si vous ouvrez l’UI via l’IP LAN (`http://192.168.x.x:3000`), le WebSocket vise la même IP sur le port 5066. Surcharges optionnelles côté `web` : `SIP_WS_URL`, ou `SIP_WS_HOST` + `SIP_WS_PORT`.
 
-## Add your files
+## Stack
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+- Node.js (Express) : fichiers statiques + `GET /config`
+- FreeSWITCH (image `safarov/freeswitch`, personnalisée par `freeswitch/Dockerfile`)
+- JsSIP (WebSocket SIP) + WebRTC
 
+## Démarrage
+
+Prérequis : Docker Desktop ou Docker Engine + Compose.
+
+À la racine du projet :
+
+```bash
+docker compose up -d --build
 ```
-cd existing_repo
-git remote add origin http://mc-git.com/adanev/vsn/solution-appels.git
-git branch -M develop
-git push -uf origin develop
+
+Interface : [http://localhost:3000](http://localhost:3000)
+
+## Configuration réseau (important)
+
+1. **`docker-compose.yml`** — section `web` → `environment` :
+   - `SIP_SERVER` : doit être **exactement** la même valeur que `domain` dans `freeswitch/conf/vars.xml`.
+   - Optionnel : `SIP_WS_URL` (URL WebSocket complète), ou `SIP_WS_HOST` / `SIP_WS_PORT` si le navigateur ne peut pas joindre FreeSWITCH sur l’hôte par défaut.
+   - Par défaut : `host.docker.internal` (adapté à Docker Desktop).
+   - **Linux** ou si les appels ne sonnent pas : mettez l’**IP LAN de votre PC** (ex. `192.168.1.24`) dans `SIP_SERVER`, puis la même valeur dans `freeswitch/conf/vars.xml` pour `domain`, puis :
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+2. Ouvrez l’UI avec la même logique d’accès : de préférence `http://<IP_LAN>:3000` si vous avez forcé l’IP dans la config.
+
+## Utilisation
+
+1. Deux onglets ou deux navigateurs sur la même machine (ou deux postes vers le même serveur). **Une extension par onglet** (ex. 1001 et 1002) : deux onglets sur la même extension ne reçoivent qu’un seul enregistrement actif à la fois.
+2. Onglet A : extension `1001`, mot de passe `1234`, **Se connecter**.
+3. Onglet B : extension `1002`, mot de passe `1234`, **Se connecter**.
+4. Depuis A : **Appeler** 1002. B doit voir l’appel entrant puis **Accepter** / **Refuser**.
+5. **Muet** coupe le micro local.
+
+## Enregistrements
+
+Fichiers sous `freeswitch/recordings/` (sous-dossier par date), format **`.wav`**.  
+Le dialplan enregistre avec `record_session` **associé au bridge** pour éviter des fichiers vides lorsque le second leg n’est pas encore établi.
+
+Variable globale : `recordings_dir=/var/lib/freeswitch/recordings` (alignée sur le volume Docker).
+
+## Ports
+
+| Service        | Port(s)        |
+|----------------|----------------|
+| Interface web  | 3000/tcp       |
+| SIP interne    | 5062/tcp+udp   |
+| SIP WebSocket  | 5066/tcp       |
+| RTP            | 16384–16484/udp |
+
+## Diagnostic appels entrants (FreeSWITCH)
+
+```bash
+docker exec freeswitch fs_cli -x "show registrations"
+docker exec freeswitch fs_cli -x "sofia status profile internal"
 ```
 
-## Integrate with your tools
+Logs SIP détaillés (temporaire) : `docker exec freeswitch fs_cli -x "sofia log level all 9"`.
 
-- [ ] [Set up project integrations](http://mc-git.com/adanev/vsn/solution-appels/-/settings/integrations)
+**Interprétation** : sur l’onglet qui **compose**, `newRTCSession` avec `Direction: outgoing` est normal. Sur l’onglet **destinataire** (1002), vous devez voir `incoming` et `!!! APPEL ENTRANT DETECTE !!!`. Si le destinataire ne log rien, FreeSWITCH n’envoie pas l’INVITE sur son WebSocket (registre / domaine / routage).
 
-## Collaborate with your team
+## Notes
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+- Mot de passe SIP en clair pour les tests locaux uniquement.
+- Pas de `network_mode: host` dans ce dépôt (peu portable sous Windows) ; la méthode `SIP_SERVER` + `domain` alignés remplace cette approche pour la plupart des cas.
+- Pour du MP3, convertir après coup : `ffmpeg -i fichier.wav fichier.mp3`.
 
-## Test and Deploy
+Arrêt :
 
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```bash
+docker compose down
+```

@@ -1,0 +1,19 @@
+﻿{
+  "name": "solution-appels",
+  "version": "1.0.0",
+  "description": "Application d'appels 1-to-1 avec Node.js + FreeSWITCH",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "build:client": "esbuild node_modules/jssip/lib/JsSIP.js --bundle --platform=browser --format=iife --global-name=JsSIP --outfile=public/jssip.browser.js",
+    "prestart": "npm run build:client",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "jssip": "^3.10.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.2"
+  }
+}

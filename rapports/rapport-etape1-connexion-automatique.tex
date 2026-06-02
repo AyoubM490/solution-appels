@@ -1,0 +1,443 @@
+\documentclass[11pt,a4paper]{article}
+% ── Préambule commun aux rapports — solution-appels ─────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,fit,backgrounds}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{cprimary}{HTML}{0F4C81}
+\definecolor{caccent}{HTML}{C84B31}
+\definecolor{cmuted}{HTML}{6C757D}
+\definecolor{cbg}{HTML}{F8F9FA}
+\definecolor{ccode}{HTML}{1E1E2E}
+\definecolor{ckey}{HTML}{D7BA7D}
+\definecolor{cstr}{HTML}{CE9178}
+\definecolor{ccmt}{HTML}{6A9955}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=cprimary,
+    urlcolor=caccent,
+    citecolor=cprimary,
+    pdfborder={0 0 0}
+}
+
+\titleformat{\section}{\Large\bfseries\color{cprimary}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{cprimary!85!black}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{cmuted}}{\thesubsubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
+\fancyhead[R]{\small solution-appels}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\lstdefinelanguage{yamlx}{
+    keywords={apiVersion,kind,metadata,spec,name,namespace,replicas,selector,template,containers,image,ports,env,volumeMounts,volumes,configMap,hostPath,strategy,type,services,build,context,dockerfile,image,restart,depends_on,environment,ports,volumes,healthcheck,networks},
+    keywordstyle=\color{ckey}\bfseries,
+    sensitive=true,
+    morecomment=[l]{\#},
+    commentstyle=\color{ccmt}\itshape,
+    morestring=[b]",
+    stringstyle=\color{cstr},
+}
+
+\lstdefinestyle{codeblock}{
+    backgroundcolor=\color{ccode},
+    basicstyle=\ttfamily\footnotesize\color{white},
+    commentstyle=\color{ccmt}\itshape,
+    keywordstyle=\color{ckey}\bfseries,
+    numbers=left,
+    numberstyle=\tiny\color{cmuted},
+    stepnumber=1,
+    numbersep=8pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    breaklines=true,
+    breakatwhitespace=true,
+    captionpos=b,
+    frame=single,
+    rulecolor=\color{ccode},
+    framesep=4pt,
+}
+
+\lstdefinestyle{inlineblock}{
+    backgroundcolor=\color{cbg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{cprimary}\bfseries,
+    commentstyle=\color{cmuted}\itshape,
+    stringstyle=\color{caccent},
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=true,
+    frame=leftline,
+    rulecolor=\color{cprimary},
+    xleftmargin=10pt,
+    framesep=6pt,
+}
+
+\lstset{style=codeblock}
+
+\newcommand{\info}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{cbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{cprimary}Info :} #1}}%
+    \end{minipage}\end{center}}
+
+\newcommand{\warn}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{caccent!15}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{caccent}Attention :} #1}}%
+    \end{minipage}\end{center}}
+
+% Styles TikZ
+\tikzset{
+    component/.style={
+        rectangle, rounded corners=3pt, draw=cprimary, thick,
+        fill=white, minimum width=2.5cm, minimum height=1cm,
+        align=center, font=\small\bfseries
+    },
+    db/.style={
+        cylinder, draw=caccent, thick, fill=white, aspect=0.3,
+        shape border rotate=90, minimum width=1.8cm, minimum height=1.4cm,
+        align=center, font=\small\bfseries, text=caccent
+    },
+    user/.style={
+        rectangle, rounded corners=12pt, draw=cmuted, very thick,
+        fill=cbg, minimum width=2cm, minimum height=0.9cm,
+        align=center, font=\small\bfseries\itshape
+    },
+    flow/.style={-{Latex[length=2.5mm]}, thick, draw=cprimary},
+    flowback/.style={-{Latex[length=2.5mm]}, thick, draw=caccent, dashed},
+    boundary/.style={
+        rectangle, rounded corners=6pt, draw=cmuted, dashed,
+        inner sep=10pt, fill=cbg!50
+    },
+    sep/.style={font=\footnotesize\itshape\color{cmuted}, midway, fill=white, inner sep=2pt}
+}
+
+
+\title{\Huge\bfseries\color{cprimary} Étape 1 — Connexion automatique \\[0.4em]
+\Large\mdseries Inscription dynamique, allocation d'extensions et provisioning à la volée}
+\author{\Large Branche : \texttt{etape1-connextion-automatique}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\vspace{1em}
+\begin{center}
+\begin{minipage}{0.85\linewidth}
+\textit{\small Ce rapport présente la deuxième itération du projet \texttt{solution-appels}. L'objectif est d'éliminer la principale faiblesse de la version statique : la nécessité de redéployer FreeSWITCH pour chaque nouvel utilisateur. On introduit pour cela un microservice REST (\texttt{users-service}) adossé à PostgreSQL, qui provisionne dynamiquement les comptes SIP et les fournit à FreeSWITCH via le module \texttt{mod\_xml\_curl}.}
+\end{minipage}
+\end{center}
+
+\vspace{1.5em}
+\tableofcontents
+\newpage
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Motivations}
+
+\subsection{Problèmes hérités de l'étape \og statique \fg}
+\begin{itemize}[leftmargin=2em,itemsep=0.25em]
+    \item \textbf{Annuaire figé} : ajouter un utilisateur impose d'éditer \texttt{directory/default.xml} puis de redémarrer FreeSWITCH.
+    \item \textbf{Mot de passe partagé} : tous les utilisateurs partagent la valeur \texttt{1234}, un risque inacceptable au-delà du POC.
+    \item \textbf{Pas de référentiel des appels} : impossible de tracer qui appelle qui, ni de gérer des présences, des annuaires ou des contacts.
+\end{itemize}
+
+\subsection{Objectifs de cette itération}
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item Permettre à un utilisateur de \textbf{s'inscrire en une seule saisie} (son nom complet) et de recevoir une extension SIP unique.
+    \item Générer un \textbf{mot de passe SIP fort aléatoire} à l'inscription, jamais affiché à l'utilisateur.
+    \item Conserver les credentials en base, chiffrés par AES-256-GCM.
+    \item Permettre à FreeSWITCH d'\textbf{interroger l'annuaire à chaud} sans aucune modification de fichier.
+    \item Fournir au navigateur un \textbf{autocomplete par nom} pour appeler quelqu'un sans connaître son numéro.
+\end{enumerate}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Architecture}
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.3cm and 2cm]
+    \node[user] (b1) {Navigateur~A};
+    \node[user, right=4.5cm of b1] (b2) {Navigateur~B};
+
+    \node[component, below=2.4cm of b1] (web) {Web (Node.js)\\\footnotesize port 3000};
+    \node[component, right=1.7cm of web, fill=caccent!8, draw=caccent] (us) {users-service\\\footnotesize Node.js, port 3001};
+    \node[db, right=1.7cm of us] (pg) {PostgreSQL\\\footnotesize 16-alpine};
+
+    \node[component, below=1.5cm of us] (fs) {FreeSWITCH\\\footnotesize mod\_xml\_curl};
+
+    \draw[flow] (b1) -- node[sep,sloped]{HTTP /api/users/*} (web);
+    \draw[flow] (b2) -- node[sep,sloped,below]{HTTP} (web);
+    \draw[flow] (web) -- node[sep]{REST proxy} (us);
+    \draw[flow] (us)  -- node[sep]{SQL} (pg);
+
+    \draw[flow] (b1) to[bend right=20] node[sep,sloped]{WS SIP 5066} (fs);
+    \draw[flow] (b2) to[bend left=20] node[sep,sloped]{WS SIP 5066} (fs);
+
+    \draw[flow, draw=caccent] (fs) to[bend right=25] node[sep,fill=caccent!10]{\color{caccent}POST /api/users/xml (mod\_xml\_curl)} (us);
+
+\end{tikzpicture}
+\captionof{figure}{Le service \texttt{users-service} devient la source de vérité ; FreeSWITCH le sollicite à chaque REGISTER.}
+\end{center}
+
+\subsection{Nouveaux composants}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Composant} & \textbf{Rôle}\\
+\midrule
+\textbf{PostgreSQL 16} & Persiste la table \texttt{users} (extension, HA1, mot de passe chiffré, display\_name) et la table \texttt{extension\_pool} (réservoir d'extensions libres).\\
+\addlinespace
+\textbf{users-service} & API REST (Node.js + Express). Endpoints : \texttt{POST /api/users/register}, \texttt{GET /api/users?q=}, \texttt{POST /api/users/session}, \texttt{POST /api/users/xml} (mod\_xml\_curl). Implémente le chiffrement AES-256-GCM, le hachage HA1, et l'allocation atomique d'extensions.\\
+\addlinespace
+\textbf{mod\_xml\_curl} & Module FreeSWITCH activé : à chaque REGISTER, FreeSWITCH envoie un POST \emph{form-encoded} à \texttt{users-service} pour récupérer le profil utilisateur sous forme XML.\\
+\bottomrule
+\end{tabularx}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Modèle de données}
+
+\subsection{Schéma SQL}
+
+\begin{lstlisting}[language=SQL, caption={\texttt{db/init.sql} — schéma de l'étape~1}]
+CREATE TABLE users (
+  id                BIGSERIAL    PRIMARY KEY,
+  extension         VARCHAR(10)  NOT NULL UNIQUE,
+  ha1_hash          CHAR(32)     NOT NULL,   -- MD5(extension:domain:password)
+  sip_password_enc  TEXT         NOT NULL,   -- AES-256-GCM (hex)
+  display_name      VARCHAR(100) NOT NULL,
+  enabled           BOOLEAN      DEFAULT true,
+  created_at        TIMESTAMP    DEFAULT NOW(),
+  last_seen_at      TIMESTAMP
+);
+
+CREATE INDEX idx_users_extension    ON users(extension);
+CREATE INDEX idx_users_display_name ON users(lower(display_name));
+
+CREATE TABLE extension_pool (
+  extension    VARCHAR(10) PRIMARY KEY,
+  allocated    BOOLEAN     DEFAULT false,
+  allocated_at TIMESTAMP
+);
+
+INSERT INTO extension_pool (extension)
+SELECT generate_series(1000, 9999)::text;   -- 9 000 extensions prêtes
+\end{lstlisting}
+
+\subsection{Justification des choix}
+
+\begin{itemize}[leftmargin=2em,itemsep=0.3em]
+    \item \textbf{HA1 stocké au lieu du mot de passe} : si la base est dumpée, l'attaquant récupère le hash, pas le mot de passe. Le mot de passe chiffré (\texttt{sip\_password\_enc}) n'est ré-extrait que pour fournir le secret au navigateur authentifié.
+    \item \textbf{AES-256-GCM} (RFC 5116) : chiffrement authentifié (l'IV + tag GCM garantissent que la donnée n'a pas été altérée). Clé dérivée par \texttt{scrypt} d'un secret d'environnement.
+    \item \textbf{Pool d'extensions séparé} : permet une allocation \emph{atomique} sans \emph{race condition} grâce à \texttt{FOR UPDATE SKIP LOCKED} (cf.~ci-dessous).
+    \item \textbf{Index sur \texttt{lower(display\_name)}} : autocomplete insensible à la casse en \texttt{O(log n)}.
+\end{itemize}
+
+\subsection{Allocation atomique d'extensions}
+Plusieurs inscriptions simultanées doivent recevoir des extensions différentes \emph{sans verrouiller toute la table}. Le pattern \texttt{FOR UPDATE SKIP LOCKED} de PostgreSQL répond exactement à ce besoin :
+
+\begin{lstlisting}[language=SQL, caption={Allocation lock-free}]
+UPDATE extension_pool
+SET    allocated = true, allocated_at = NOW()
+WHERE  extension = (
+  SELECT extension FROM extension_pool
+  WHERE  allocated = false
+  ORDER  BY extension
+  LIMIT  1
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING extension;
+\end{lstlisting}
+
+\info{Chaque transaction concurrente \emph{saute} les lignes verrouillées par les autres transactions et prend la suivante. Aucun \texttt{deadlock} possible, aucun \emph{thundering herd}.}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Service \texttt{users-service}}
+
+\subsection{Inscription}
+\begin{lstlisting}[language=JavaScript, caption={Endpoint d'inscription (extrait)}]
+app.post("/api/users/register", async (req, res) => {
+  const displayName = (req.body.display_name || "").trim();
+  if (!displayName) return res.status(400).json({ error: "display_name requis" });
+
+  const extension   = await allocateExtension();
+  const sipPassword = crypto.randomBytes(24).toString("base64url");
+  const ha1Hash     = computeHA1(extension, SIP_DOMAIN, sipPassword);
+
+  await db.query(
+    `INSERT INTO users (extension, ha1_hash, sip_password_enc, display_name)
+     VALUES ($1, $2, $3, $4)`,
+    [extension, ha1Hash, encrypt(sipPassword), displayName]
+  );
+
+  res.json({ display_name: displayName, extension });
+});
+\end{lstlisting}
+
+\subsection{Endpoint XML pour FreeSWITCH}
+FreeSWITCH (\texttt{mod\_xml\_curl}) interroge \texttt{users-service} en POST \emph{form-encoded} avec les paramètres \texttt{section=directory}, \texttt{user=<extension>}, \texttt{domain=<domain>}. Le service produit à la volée un fragment XML compatible avec l'annuaire FreeSWITCH :
+
+\begin{lstlisting}[language=JavaScript, caption={Génération du XML à la volée}]
+function buildUserXml(user, domain) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<document type="freeswitch/xml">
+  <section name="directory">
+    <domain name="${domain}">
+      <groups><group name="default"><users>
+        <user id="${user.extension}">
+          <params>
+            <param name="a1-hash" value="${user.ha1_hash}"/>
+          </params>
+          <variables>
+            <variable name="user_context"               value="default"/>
+            <variable name="effective_caller_id_name"   value="${user.display_name}"/>
+            <variable name="effective_caller_id_number" value="${user.extension}"/>
+          </variables>
+        </user>
+      </users></group></groups>
+    </domain>
+  </section>
+</document>`;
+}
+\end{lstlisting}
+
+\info{On utilise \textbf{\texttt{a1-hash}} (le HA1 pré-calculé) au lieu de \texttt{password}. Avantage : FreeSWITCH ne voit jamais le mot de passe en clair, et la base ne contient pas non plus le mot de passe en clair.}
+
+\subsection{Session SIP côté navigateur}
+Quand un utilisateur sélectionne son nom dans l'UI, le navigateur appelle \texttt{POST /api/users/session} pour récupérer son \emph{secret} de session :
+
+\begin{lstlisting}[language=JavaScript, caption={Endpoint session — déchiffrement à la volée}]
+app.post("/api/users/session", async (req, res) => {
+  const { rows } = await db.query(
+    `SELECT extension, sip_password_enc, display_name
+     FROM users WHERE id = $1 AND enabled = true`,
+    [req.body.user_id]
+  );
+  if (!rows.length) return res.status(404).json({ error: "Utilisateur introuvable" });
+
+  const sipPassword = decrypt(rows[0].sip_password_enc);
+  db.query("UPDATE users SET last_seen_at = NOW() WHERE id = $1", [rows[0].id]).catch(() => {});
+
+  res.json({ extension: rows[0].extension, sip_password: sipPassword, display_name: rows[0].display_name });
+});
+\end{lstlisting}
+
+\warn{Cette étape transmet encore le mot de passe SIP en clair au navigateur (uniquement sur HTTPS en production). À l'étape~2, on intercale Kamailio qui peut authentifier directement contre la table \texttt{users} sans déchiffrer le secret.}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Flux d'inscription et d'appel}
+
+\subsection{Inscription d'un nouvel utilisateur}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.45cm, font=\footnotesize]
+    \node[font=\bfseries\small] (h1) {Navigateur};
+    \node[font=\bfseries\small, right=3.2cm of h1] (h2) {web (Node)};
+    \node[font=\bfseries\small, right=3.2cm of h2] (h3) {users-svc};
+    \node[font=\bfseries\small, right=3.2cm of h3] (h4) {Postgres};
+
+    \foreach \y/\src/\dst/\msg in {%
+        0/h1/h2/{POST /api/users/register \{display_name\}},
+        1/h2/h3/{POST proxy},
+        2/h3/h4/{UPDATE extension_pool FOR UPDATE SKIP LOCKED},
+        3/h4/h3/{extension = 1042},
+        4/h3/h3/{randomBytes(24) + MD5 HA1 + AES-GCM enc},
+        5/h3/h4/{INSERT INTO users \dots},
+        6/h4/h3/{ok},
+        7/h3/h2/{\{extension: 1042\}},
+        8/h2/h1/{\{extension: 1042\}}
+    }{%
+        \draw[flow] ([yshift=-\y*0.55cm]\src.south) -- node[sep]{\msg} ([yshift=-\y*0.55cm]\dst.south);
+    }
+\end{tikzpicture}
+\captionof{figure}{Séquence d'inscription : l'extension est attribuée côté serveur, jamais saisie par l'utilisateur.}
+\end{center}
+
+\subsection{REGISTER avec lookup \texttt{mod\_xml\_curl}}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.45cm, font=\footnotesize]
+    \node[font=\bfseries\small] (h1) {Navigateur};
+    \node[font=\bfseries\small, right=4cm of h1] (h2) {FreeSWITCH};
+    \node[font=\bfseries\small, right=4cm of h2] (h3) {users-svc};
+
+    \foreach \y/\src/\dst/\msg in {%
+        0/h1/h2/{REGISTER sip:1042@domain},
+        1/h2/h3/{POST /api/users/xml (section=directory\, user=1042)},
+        2/h3/h2/{XML <user id="1042"> <a1-hash=...>},
+        3/h2/h1/{401 Unauthorized (challenge)},
+        4/h1/h2/{REGISTER + Authorization (digest)},
+        5/h2/h2/{verify against a1-hash},
+        6/h2/h1/{200 OK}
+    }{%
+        \draw[flow] ([yshift=-\y*0.55cm]\src.south) -- node[sep]{\msg} ([yshift=-\y*0.55cm]\dst.south);
+    }
+\end{tikzpicture}
+\captionof{figure}{REGISTER avec récupération dynamique du profil utilisateur. Le navigateur ne sait pas qu'il y a une base derrière.}
+\end{center}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Sécurité}
+
+\subsection{Surfaces d'attaque considérées}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Menace} & \textbf{Contre-mesure}\\
+\midrule
+Dump SQL & HA1 hashé (irréversible), mot de passe chiffré AES-256-GCM avec clé hors-DB.\\
+Interception réseau & SIP Digest (RFC 3261) — le mot de passe ne transite jamais en clair sur le réseau SIP.\\
+Race condition à l'inscription & \texttt{FOR UPDATE SKIP LOCKED} garantit l'unicité de l'extension.\\
+Énumération d'utilisateurs & L'endpoint \texttt{GET /api/users} renvoie aussi \texttt{display\_name} : à protéger derrière un IAM côté \og web \fg{} (point à durcir en production).\\
+Vol de clé de chiffrement & \texttt{ENCRYPTION\_KEY} en variable d'environnement~; à passer à un vrai \emph{secret manager} en production.\\
+\bottomrule
+\end{tabularx}
+
+\subsection{Points qui restent à durcir}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Pas de TLS (\texttt{wss://} et \texttt{https://}) : à activer derrière un reverse-proxy (introduit à l'étape~2 avec NGINX).
+    \item Pas de \emph{rate limiting} sur l'inscription : un script peut épuiser le pool d'extensions.
+    \item Pas de validation de l'identité du demandeur (CAPTCHA, e-mail, SSO) : c'est volontaire à ce stade, mais c'est le premier point à câbler pour un déploiement public.
+\end{itemize}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Bilan de l'étape}
+
+\subsection{Acquis}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Inscription self-service : \textbf{9~000 utilisateurs} provisionnables sans toucher à un fichier de configuration.
+    \item Annuaire dynamique : FreeSWITCH apprend les utilisateurs à la volée.
+    \item Chiffrement des secrets en base.
+\end{itemize}
+
+\subsection{Limites persistantes}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Un seul FreeSWITCH} : tous les appels passent par la même instance. Cap dur sur le débit (CPU pour le mixage, ports RTP, threads sofia).
+    \item \textbf{Pas de répartition de charge} : la signalisation passe directement par FreeSWITCH (qui n'est pas conçu comme un load balancer SIP).
+    \item \textbf{Pas de TLS} : trafic SIP/WS et HTTP en clair.
+    \item \textbf{users-service en monomode} : pas de cache, donc chaque REGISTER provoque un round-trip vers PostgreSQL.
+\end{itemize}
+
+L'étape~2 va répondre à ces points en introduisant Kamailio (proxy SIP frontal + load balancer), NGINX (terminaison WS + TLS), Redis (cache xml\_curl) et PgBouncer (pool de connexions Postgres).
+
+\end{document}

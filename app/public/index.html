@@ -1,0 +1,82 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Appels</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="card">
+      <h1>Appels</h1>
+      <p class="hint">FreeSWITCH + Node.js</p>
+
+      <!-- ── Connexion ── -->
+      <section class="row" id="loginSection">
+        <label>Qui êtes-vous ?</label>
+        <div class="search-wrap">
+          <input id="meSearch" type="text" placeholder="Tapez votre nom…" autocomplete="off" />
+          <div id="meResults" class="search-results" hidden></div>
+        </div>
+        <span id="meLabel" class="selected-label"></span>
+        <input id="meUserId" type="hidden" />
+      </section>
+
+      <section class="row">
+        <button id="registerBtn" disabled>Se connecter</button>
+        <span   id="registerState">Non connecté</span>
+      </section>
+
+      <!-- ── Inscription ── -->
+      <details id="signupDetails">
+        <summary>Créer un compte</summary>
+        <section class="row signup-inner">
+          <input id="newName"   type="text" placeholder="Votre nom complet" />
+          <button id="signupBtn">Créer mon compte</button>
+          <span   id="signupState" class="hint"></span>
+        </section>
+      </details>
+
+      <hr />
+
+      <!-- ── Appel sortant ── -->
+      <section class="row">
+        <label>Appeler</label>
+        <div class="search-wrap">
+          <input id="targetSearch" type="text" placeholder="Tapez le nom à appeler…" autocomplete="off" />
+          <div id="targetResults" class="search-results" hidden></div>
+        </div>
+        <span id="targetLabel" class="selected-label"></span>
+        <input id="targetExt" type="hidden" />
+      </section>
+
+      <section class="actions">
+        <button id="callBtn"   disabled>Appeler</button>
+        <button id="hangupBtn" disabled>Raccrocher</button>
+        <button id="muteBtn"   disabled>Muet</button>
+      </section>
+      <section class="actions">
+        <button id="acceptBtn" disabled>Accepter</button>
+        <button id="rejectBtn" disabled>Refuser</button>
+      </section>
+
+      <p id="callState">Aucun appel</p>
+
+      <audio id="remoteAudio" autoplay></audio>
+
+      <!-- ── Panneau de diagnostic ── -->
+      <details id="debugDetails" style="margin-top:12px">
+        <summary style="cursor:pointer;font-size:0.85em;color:#888">Diagnostic</summary>
+        <div id="debugPanel" style="
+          margin-top:6px;font-size:0.78em;font-family:monospace;
+          max-height:180px;overflow-y:auto;background:#111;
+          color:#ccc;padding:6px 8px;border-radius:4px;line-height:1.6
+        "></div>
+      </details>
+    </main>
+
+    <script src="/jssip.browser.js"></script>
+    <script src="/app-clean.js?v=11"></script>
+  </body>
+</html>

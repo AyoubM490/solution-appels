@@ -1,0 +1,11 @@
+﻿<!-- Domaine SIP : doit être identique à SIP_SERVER côté web (docker-compose) pour que les INVITE atteignent les contacts WebSocket. -->
+<X-PRE-PROCESS cmd="set" data="domain=host.docker.internal"/>
+<X-PRE-PROCESS cmd="set" data="ext_ip=127.0.0.1"/>
+<X-PRE-PROCESS cmd="set" data="local_ip_v4=auto"/>
+<X-PRE-PROCESS cmd="set" data="external_rtp_ip=$${ext_ip}"/>
+<X-PRE-PROCESS cmd="set" data="external_sip_ip=$${ext_ip}"/>
+<X-PRE-PROCESS cmd="set" data="recordings_dir=/var/lib/freeswitch/recordings"/>
+<!-- Dev : 100 ports = 50 appels simultanés. Production Linux : 4 000 ports -->
+<!-- Surcharger via RTP_START_PORT / RTP_END_PORT dans docker-compose (entrypoint) -->
+<X-PRE-PROCESS cmd="set" data="rtp_start_port=20000"/>
+<X-PRE-PROCESS cmd="set" data="rtp_end_port=20100"/>

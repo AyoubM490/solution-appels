@@ -1,0 +1,44 @@
+﻿<profile name="internal">
+  <aliases>
+    <alias name="default"/>
+  </aliases>
+  <domains>
+    <domain name="all" alias="true" parse="false"/>
+  </domains>
+  <settings>
+    <param name="debug" value="1"/>
+    <param name="sip-trace" value="no"/>
+    <param name="sip-port" value="5062"/>
+    <param name="dialplan" value="XML"/>
+    <param name="context" value="default"/>
+    <param name="dtmf-duration" value="2000"/>
+    <param name="inbound-codec-prefs" value="OPUS,G722,PCMU,PCMA"/>
+    <param name="outbound-codec-prefs" value="OPUS,G722,PCMU,PCMA"/>
+    <param name="inbound-late-negotiation" value="true"/>
+    <param name="rtp-secure-media" value="mandatory"/>
+    <param name="tls-cert-dir" value="/etc/freeswitch/tls"/>
+    <param name="aggressive-nat-detection" value="true"/>
+    <!-- FreeSWITCH ecoute sur l'IP interne du conteneur -->
+    <param name="rtp-ip" value="$${local_ip_v4}"/>
+    <param name="sip-ip" value="$${local_ip_v4}"/>
+    <param name="ext-rtp-ip" value="$${ext_ip}"/>
+    <!-- ext-sip-ip must use the local Docker IP, not the public IP.
+         Port 5062 is not exposed on the host — Kamailio reaches FS only via
+         the internal Docker network. Using ext_ip here causes Kamailio to try
+         187.127.86.27:5062 for ACK/BYE routing → Connection refused. -->
+    <param name="ext-sip-ip" value="$${local_ip_v4}"/>
+    <param name="nonce-ttl" value="60"/>
+    <param name="auth-calls" value="true"/>
+    <!-- Trust calls from Kamailio (Docker internal network 172.16/12) without
+         SIP authentication. Browsers register with Kamailio, not FreeSWITCH,
+         so their INVITEs arrive already authenticated by Kamailio. -->
+    <param name="apply-inbound-acl" value="rfc1918-all"/>
+    <param name="inbound-reg-force-matching-username" value="true"/>
+    <param name="inbound-reg-in-new-thread" value="true"/>
+    <param name="force-register-domain" value="$${domain}"/>
+    <param name="force-register-db-domain" value="$${domain}"/>
+    <param name="force-subscription-domain" value="$${domain}"/>
+    <param name="ws-binding" value="0.0.0.0:5066"/>
+    <param name="wss-binding" value="0.0.0.0:7443"/>
+  </settings>
+</profile>

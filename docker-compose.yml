@@ -1,0 +1,257 @@
+services:
+
+  # ── Base de données ──────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: calls-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       calls
+      POSTGRES_USER:     calls
+      POSTGRES_PASSWORD: calls_secret
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test:     ["CMD-SHELL", "pg_isready -U calls"]
+      interval: 10s
+      timeout:  5s
+      retries:  5
+    # Exposé uniquement via pgbouncer en production ; port direct pour debug local
+    ports:
+      - "5433:5432"
+
+  # ── 2.3 PgBouncer — Pool de connexions PostgreSQL ────────────────────────────
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: calls-pgbouncer
+    restart: unless-stopped
+    environment:
+      DB_HOST:            postgres
+      DB_NAME:            calls
+      DB_USER:            calls
+      DB_PASSWORD:        calls_secret
+      POOL_MODE:          transaction
+      MAX_CLIENT_CONN:    "1000"
+      DEFAULT_POOL_SIZE:  "20"
+      # PostgreSQL 16 utilise scram-sha-256 par défaut (requis par PgBouncer >= 1.19)
+      AUTH_TYPE:          scram-sha-256
+    ports:
+      - "5432:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ── 2.1 Redis — Cache mod_xml_curl + registrar distribué ────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: calls-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test:     ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout:  5s
+      retries:  5
+
+  # ── Service utilisateurs (API REST + XML pour FreeSWITCH) ───────────────────
+  users-service:
+    image: node:20-alpine
+    container_name: calls-users
+    working_dir: /app
+    command: sh -c "npm install && npm start"
+    restart: unless-stopped
+    volumes:
+      - ./users-service:/app
+    environment:
+      PORT:           3001
+      SIP_DOMAIN:     "187.127.86.27"
+      # Connexion via PgBouncer (2.3)
+      PGHOST:         pgbouncer
+      PGPORT:         5432
+      PGDATABASE:     calls
+      PGUSER:         calls
+      PGPASSWORD:     calls_secret
+      ENCRYPTION_KEY: "change-this-in-production-use-a-long-random-secret"
+      # Cache Redis (2.1)
+      REDIS_URL:      redis://redis:6379
+      XML_CACHE_TTL:  "300"
+    depends_on:
+      pgbouncer:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  # ── 2.4 FreeSWITCH instance 1 ────────────────────────────────────────────────
+  # RTP dev : 100 ports (= 50 appels simultanés) sur plage propre 20000-20100
+  # Production Linux : RTP_START=16384 RTP_END=20383 (4 000 ports) sans mapping Docker
+  freeswitch-1:
+    build:
+      context:    ./freeswitch
+      dockerfile: Dockerfile
+    container_name: freeswitch-1
+    restart: unless-stopped
+    environment:
+      RTP_START_PORT: "20000"
+      RTP_END_PORT:   "20100"
+      SIP_DOMAIN:     host.docker.internal
+      EXT_IP:         "187.127.86.27"
+    ports:
+      # SIP/WebSocket internes : Kamailio les contacte via le réseau Docker,
+      # pas besoin d'exposition hôte (5062 et 5066 restent internes).
+      - "20000-20100:20000-20100/udp"
+    volumes:
+      - ./freeswitch/recordings:/var/lib/freeswitch/recordings
+    depends_on:
+      - users-service
+
+  # ── 2.4 FreeSWITCH instance 2 ────────────────────────────────────────────────
+  # RTP dev : 100 ports (= 50 appels simultanés) sur plage propre 20101-20200
+  # Production Linux : RTP_START=20384 RTP_END=24383 (4 000 ports) sans mapping Docker
+  freeswitch-2:
+    build:
+      context:    ./freeswitch
+      dockerfile: Dockerfile
+    container_name: freeswitch-2
+    restart: unless-stopped
+    environment:
+      RTP_START_PORT: "20101"
+      RTP_END_PORT:   "20200"
+      SIP_DOMAIN:     host.docker.internal
+      EXT_IP:         "187.127.86.27"
+    ports:
+      - "20101-20200:20101-20200/udp"
+    volumes:
+      - ./freeswitch/recordings:/var/lib/freeswitch/recordings
+    depends_on:
+      - users-service
+
+  # ── 2.5 Kamailio — Proxy SIP frontal + load balancer ────────────────────────
+  kamailio:
+    build:
+      context: ./kamailio
+      dockerfile: Dockerfile
+    container_name: calls-kamailio
+    restart: unless-stopped
+    ports:
+      - "5080:5080/tcp"
+      - "5080:5080/udp"
+      - "5088:5088/tcp"   # WebSocket SIP — JsSIP se connecte ici
+    environment:
+      KAMAILIO_DB_URL:    "postgres://calls:calls_secret@pgbouncer:5432/calls"
+      REDIS_URL:          "redis://redis:6379"
+      KAMAILIO_SIP_DOMAIN: "187.127.86.27"
+    depends_on:
+      - pgbouncer
+      - redis
+      - freeswitch-1
+      - freeswitch-2
+
+  # ── 2.6 NGINX — HTTPS + WSS ──────────────────────────────────────────────────
+  nginx:
+    build:
+      context:    ./nginx
+      dockerfile: Dockerfile
+    container_name: calls-nginx
+    restart: unless-stopped
+    environment:
+      SERVER_IP: "187.127.86.27"   # IP publique du serveur
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - nginx_ssl:/etc/nginx/ssl
+    ports:
+      - "443:443"     # HTTPS + WSS (wss://host/ws)
+      - "5066:5066"   # WebSocket SIP non-chiffré (dev local HTTP)
+      - "80:80"       # Redirect → HTTPS
+    depends_on:
+      - kamailio
+
+  # ── Interface web ────────────────────────────────────────────────────────────
+  web:
+    image: node:20-alpine
+    container_name: calls-web
+    working_dir: /app
+    command: sh -c "npm install && npm start"
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./app:/app
+    environment:
+      # IP publique du serveur — utilisée par JsSIP pour l'URI/Contact SIP.
+      # Doit être résolvable depuis Kamailio pour que le leg2 INVITE
+      # (FreeSWITCH → callee WS) atteigne le destinataire.
+      SIP_SERVER:        "187.127.86.27"
+      USERS_SERVICE_URL: http://users-service:3001
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - users-service
+      - nginx
+
+  # ── Monitoring ───────────────────────────────────────────────────────────────
+
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: calls-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.0
+    container_name: calls-node-exporter
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - "--path.rootfs=/host"
+    volumes:
+      - /:/host:ro,rslave
+
+  calls-fs-exporter:
+    build: ./monitoring/freeswitch-exporter
+    container_name: calls-fs-exporter
+    restart: unless-stopped
+    environment:
+      FS_INSTANCES: "freeswitch-1:20000:20100,freeswitch-2:20101:20200"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - freeswitch-1
+      - freeswitch-2
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: calls-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER:     admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP:     "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/voip.json
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres_data:
+  nginx_ssl:
+  prometheus_data:
+  grafana_data:

@@ -1,0 +1,462 @@
+\documentclass[11pt,a4paper]{article}
+% ── Préambule commun aux rapports — solution-appels ─────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,fit,backgrounds}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{cprimary}{HTML}{0F4C81}
+\definecolor{caccent}{HTML}{C84B31}
+\definecolor{cmuted}{HTML}{6C757D}
+\definecolor{cbg}{HTML}{F8F9FA}
+\definecolor{ccode}{HTML}{1E1E2E}
+\definecolor{ckey}{HTML}{D7BA7D}
+\definecolor{cstr}{HTML}{CE9178}
+\definecolor{ccmt}{HTML}{6A9955}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=cprimary,
+    urlcolor=caccent,
+    citecolor=cprimary,
+    pdfborder={0 0 0}
+}
+
+\titleformat{\section}{\Large\bfseries\color{cprimary}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{cprimary!85!black}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{cmuted}}{\thesubsubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
+\fancyhead[R]{\small solution-appels}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\lstdefinelanguage{yamlx}{
+    keywords={apiVersion,kind,metadata,spec,name,namespace,replicas,selector,template,containers,image,ports,env,volumeMounts,volumes,configMap,hostPath,strategy,type,services,build,context,dockerfile,image,restart,depends_on,environment,ports,volumes,healthcheck,networks},
+    keywordstyle=\color{ckey}\bfseries,
+    sensitive=true,
+    morecomment=[l]{\#},
+    commentstyle=\color{ccmt}\itshape,
+    morestring=[b]",
+    stringstyle=\color{cstr},
+}
+
+\lstdefinestyle{codeblock}{
+    backgroundcolor=\color{ccode},
+    basicstyle=\ttfamily\footnotesize\color{white},
+    commentstyle=\color{ccmt}\itshape,
+    keywordstyle=\color{ckey}\bfseries,
+    numbers=left,
+    numberstyle=\tiny\color{cmuted},
+    stepnumber=1,
+    numbersep=8pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    breaklines=true,
+    breakatwhitespace=true,
+    captionpos=b,
+    frame=single,
+    rulecolor=\color{ccode},
+    framesep=4pt,
+}
+
+\lstdefinestyle{inlineblock}{
+    backgroundcolor=\color{cbg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{cprimary}\bfseries,
+    commentstyle=\color{cmuted}\itshape,
+    stringstyle=\color{caccent},
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=true,
+    frame=leftline,
+    rulecolor=\color{cprimary},
+    xleftmargin=10pt,
+    framesep=6pt,
+}
+
+\lstset{style=codeblock}
+
+\newcommand{\info}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{cbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{cprimary}Info :} #1}}%
+    \end{minipage}\end{center}}
+
+\newcommand{\warn}[1]{%
+    \begin{center}\begin{minipage}{0.92\linewidth}%
+    \colorbox{caccent!15}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\textbf{\color{caccent}Attention :} #1}}%
+    \end{minipage}\end{center}}
+
+% Styles TikZ
+\tikzset{
+    component/.style={
+        rectangle, rounded corners=3pt, draw=cprimary, thick,
+        fill=white, minimum width=2.5cm, minimum height=1cm,
+        align=center, font=\small\bfseries
+    },
+    db/.style={
+        cylinder, draw=caccent, thick, fill=white, aspect=0.3,
+        shape border rotate=90, minimum width=1.8cm, minimum height=1.4cm,
+        align=center, font=\small\bfseries, text=caccent
+    },
+    user/.style={
+        rectangle, rounded corners=12pt, draw=cmuted, very thick,
+        fill=cbg, minimum width=2cm, minimum height=0.9cm,
+        align=center, font=\small\bfseries\itshape
+    },
+    flow/.style={-{Latex[length=2.5mm]}, thick, draw=cprimary},
+    flowback/.style={-{Latex[length=2.5mm]}, thick, draw=caccent, dashed},
+    boundary/.style={
+        rectangle, rounded corners=6pt, draw=cmuted, dashed,
+        inner sep=10pt, fill=cbg!50
+    },
+    sep/.style={font=\footnotesize\itshape\color{cmuted}, midway, fill=white, inner sep=2pt}
+}
+
+
+\title{\Huge\bfseries\color{cprimary} Étape 2 — Scalabilité horizontale \\[0.4em]
+\Large\mdseries Kamailio, NGINX, Redis, PgBouncer et instances FreeSWITCH multiples}
+\author{\Large Branche : \texttt{etape2-scalabilite}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\vspace{1em}
+\begin{center}
+\begin{minipage}{0.85\linewidth}
+\textit{\small Ce rapport décrit la troisième itération du projet \texttt{solution-appels}. La stack passe d'un \og monolithe FreeSWITCH \fg{} à une architecture distribuée à six rôles : navigateur, NGINX (frontal HTTP/WS), Kamailio (proxy SIP + registrar + load balancer), pool de FreeSWITCH (B2BUA + media + enregistrement), Redis (cache mod\_xml\_curl), PgBouncer + PostgreSQL (persistance partagée). L'objectif n'est plus seulement de \emph{téléphoner} mais de pouvoir le faire à grande échelle, sans point unique de défaillance.}
+\end{minipage}
+\end{center}
+
+\vspace{1.5em}
+\tableofcontents
+\newpage
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Pourquoi distribuer ?}
+
+\subsection{Goulots d'étranglement de l'étape~1}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Symptôme} & \textbf{Cause structurelle}\\
+\midrule
+Saturation CPU au-delà de $\sim$50 appels simultanés & FreeSWITCH gère seul la signalisation \emph{et} le mixage \emph{et} l'authentification.\\
+Pic de latence à l'inscription massive & Chaque REGISTER produit un \texttt{mod\_xml\_curl}$\rightarrow$users-service$\rightarrow$Postgres.\\
+Connexion DB épuisée à fort trafic & Postgres ouvre une connexion par client, sans pooling.\\
+Pas de bascule en cas de crash FreeSWITCH & Tous les appels s'effondrent.\\
+WebSocket exposé directement & Pas de TLS, pas de \emph{rate limiting}, pas de \emph{sticky session}.\\
+\bottomrule
+\end{tabularx}
+
+\subsection{Principes de conception}
+On s'inspire d'une architecture VoIP \og opérateur \fg{} classique :
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Séparer la signalisation du media}. Un proxy SIP léger (Kamailio) prend en charge l'authentification, le routage et le load balancing. Les SBC (FreeSWITCH) ne s'occupent que du B2BUA et du media RTP.
+    \item \textbf{Frontaliser via NGINX}. Un seul point d'entrée WebSocket + HTTP, possibilité d'ajouter TLS et \emph{stickiness}.
+    \item \textbf{Mettre en cache la lecture}. Redis devant \texttt{users-service} pour les profils SIP très lus.
+    \item \textbf{Pooler les connexions DB}. PgBouncer en mode \emph{transaction} pour transformer $1\,000$ clients en $20$ connexions Postgres effectives.
+\end{enumerate}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Architecture cible}
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.2cm and 1.6cm, scale=0.92, every node/.style={transform shape}]
+    \node[user] (b1) {Navigateurs};
+
+    \node[component, right=2cm of b1] (nginx) {NGINX\\\footnotesize 80/5066};
+    \node[component, right=1.6cm of nginx, fill=cprimary!12] (kam) {Kamailio\\\footnotesize 5080/5088};
+
+    \node[component, above right=0.4cm and 1.4cm of kam] (fs1) {FreeSWITCH-1};
+    \node[component, below right=0.4cm and 1.4cm of kam] (fs2) {FreeSWITCH-2};
+
+    \node[component, below=2.3cm of nginx, fill=caccent!8, draw=caccent] (us) {users-service};
+    \node[component, right=1cm of us] (redis) {Redis\\\footnotesize cache};
+    \node[component, right=1cm of redis] (pgb) {PgBouncer};
+    \node[db, right=1cm of pgb] (pg) {Postgres};
+
+    \draw[flow] (b1) -- node[sep]{HTTP/WS} (nginx);
+    \draw[flow] (nginx) -- node[sep]{WS SIP 5088} (kam);
+    \draw[flow] (kam) -- node[sep,sloped]{dispatcher} (fs1);
+    \draw[flow] (kam) -- node[sep,sloped,below]{dispatcher} (fs2);
+
+    \draw[flow, draw=caccent] (fs1) to[bend left=15] node[sep,sloped]{xml\_curl} (us);
+    \draw[flow, draw=caccent] (fs2) to[bend right=20] node[sep,sloped,below]{xml\_curl} (us);
+
+    \draw[flow] (us) -- node[sep]{cache} (redis);
+    \draw[flow] (us) to[bend right=15] node[sep,sloped,below]{SQL} (pgb);
+    \draw[flow] (kam) to[out=-90, in=90] node[sep,fill=cprimary!10]{auth\_db + usrloc} (pgb);
+    \draw[flow] (pgb) -- node[sep]{pool} (pg);
+
+    \begin{scope}[on background layer]
+      \node[fit=(fs1)(fs2), draw=cmuted, dashed, rounded corners=6pt, inner sep=8pt,
+            label={[font=\footnotesize\color{cmuted}, anchor=south]above:Pool B2BUA / Media}] {};
+    \end{scope}
+\end{tikzpicture}
+\captionof{figure}{Architecture distribuée de l'étape~2. NGINX et Kamailio constituent le \og plan de signalisation \fg{} ; le pool FreeSWITCH constitue le \og plan media \fg{}.}
+\end{center}
+
+\subsection{Rôle de chaque composant}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Service} & \textbf{Fonction}\\
+\midrule
+\textbf{NGINX 1.27} & Terminaison WebSocket pour JsSIP (port 5066 public$\rightarrow$5088 Kamailio), reverse proxy HTTP (web + /api). Résolution DNS différée (résoud \texttt{kamailio} après son démarrage).\\
+\addlinespace
+\textbf{Kamailio} & Proxy SIP frontal. Implémente : \texttt{REGISTER} avec authentification \texttt{auth\_db} contre la table \texttt{users} ; \texttt{usrloc} en mémoire ; \texttt{dispatcher} pour load balancer les INVITE vers le pool FreeSWITCH ; \texttt{websocket} pour la terminaison WS.\\
+\addlinespace
+\textbf{FreeSWITCH ($\times 2$)} & Plan media. Chaque instance se charge de la moitié des appels (round-robin pondéré). Plages RTP disjointes (20000-20100 et 20101-20200) pour cohabiter sur la même machine en dev. En prod, plages 16384-20383 et 20384-24383 sans mapping Docker.\\
+\addlinespace
+\textbf{Redis 7} & Cache \texttt{mod\_xml\_curl} (TTL 300s) — un REGISTER déjà résolu ne refrappe pas la base. Limite mémoire 512~Mo, politique \texttt{allkeys-lru}.\\
+\addlinespace
+\textbf{PgBouncer} & Pool de connexions Postgres en mode \texttt{transaction}. 1000 clients ($\rightarrow$ users-service + Kamailio) partagent 20 connexions effectives. Auth \texttt{scram-sha-256}.\\
+\addlinespace
+\textbf{users-service} & Inchangé fonctionnellement, mais consomme Postgres via PgBouncer et indexe les réponses dans Redis.\\
+\bottomrule
+\end{tabularx}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Le proxy SIP Kamailio}
+
+\subsection{Configuration globale}
+
+\begin{lstlisting}[language=, caption={\texttt{kamailio.cfg} — sockets, modules et paramètres clés}]
+listen=udp:0.0.0.0:5080      # SIP UDP "interne" (FreeSWITCH parle ici)
+listen=tcp:0.0.0.0:5080      # SIP TCP "interne"
+listen=tcp:0.0.0.0:5088      # WebSocket SIP (NGINX upstream)
+
+tcp_accept_no_cl=yes         # autorise WebSocket upgrade
+tcp_connection_lifetime=3605 # ICE peut prendre 30-60s, on attend
+tcp_max_connections=4096
+
+loadmodule "db_postgres.so" loadmodule "auth_db.so"
+loadmodule "registrar.so"  loadmodule "usrloc.so"
+loadmodule "dispatcher.so" loadmodule "websocket.so"
+loadmodule "nathelper.so"  loadmodule "path.so"
+
+modparam("auth_db", "calculate_ha1", 0)        # HA1 deja en base
+modparam("auth_db", "password_column", "ha1_hash")
+modparam("auth_db", "user_column",     "extension")
+
+modparam("dispatcher", "ds_ping_method",   "OPTIONS")
+modparam("dispatcher", "ds_ping_interval", 15)   # heartbeat FS toutes les 15s
+\end{lstlisting}
+
+\info{\textbf{\texttt{calculate\_ha1=0}} : Kamailio ne re-calcule pas le HA1, il le lit dans la colonne \texttt{ha1\_hash} de la table \texttt{users}. La même table qui sert à l'étape~1 sert maintenant aussi à Kamailio.}
+
+\subsection{Routage des INVITE en deux passes}
+
+L'INVITE est traité différemment selon son origine, identifiée par le port \texttt{\$Rp} sur lequel il arrive :
+
+\begin{lstlisting}[language=, caption={Routing INVITE : navigateur vs FreeSWITCH}]
+route[INVITE] {
+    # Cas 2 : INVITE venant de FreeSWITCH (B-leg). Port 5080.
+    # On regarde dans usrloc et on route vers le navigateur cible.
+    if ($Rp == 5080) {
+        if (lookup("location")) {
+            route(RELAY);
+        } else {
+            sl_send_reply("404", "User Not Found");
+        }
+        exit;
+    }
+    # Cas 1 : INVITE venant du navigateur (port 5088 WebSocket).
+    # On dispatche vers un FreeSWITCH du pool.
+    if (!ds_select_dst("1", "4")) {
+        sl_send_reply("503", "Service Unavailable");
+        exit;
+    }
+    route(RELAY);
+}
+\end{lstlisting}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.4cm, font=\footnotesize]
+    \node[font=\bfseries\small] (h1) {Navigateur A};
+    \node[font=\bfseries\small, right=2.4cm of h1] (n) {NGINX};
+    \node[font=\bfseries\small, right=2.4cm of n] (k) {Kamailio};
+    \node[font=\bfseries\small, right=2.4cm of k] (f) {FreeSWITCH-1};
+    \node[font=\bfseries\small, right=2.4cm of f] (h2) {Navigateur B};
+
+    \foreach \y/\src/\dst/\msg in {%
+        0/h1/n/{INVITE (WS)},
+        1/n/k/{INVITE (WS 5088)},
+        2/k/f/{INVITE (UDP 5080\, dispatcher)},
+        3/f/k/{INVITE \(\to\) B (UDP 5080\, B-leg)},
+        4/k/k/{lookup("location")},
+        5/k/h2/{INVITE (WS 5088 \(\to\) NGINX \(\to\) Browser)},
+        6/h2/k/{200 OK},
+        7/k/f/{200 OK},
+        8/f/k/{200 OK (A-leg)},
+        9/k/n/{200 OK},
+        10/n/h1/{200 OK}
+    }{%
+        \draw[flow] ([yshift=-\y*0.55cm]\src.south) -- node[sep]{\msg} ([yshift=-\y*0.55cm]\dst.south);
+    }
+\end{tikzpicture}
+\captionof{figure}{Flux \og INVITE en deux passes \fg{} : Kamailio joue d'abord les load balancer, puis l'aiguilleur de retour.}
+\end{center}
+
+\subsection{Gestion des requêtes in-dialog}
+Quand un BYE arrive, il faut le router \emph{exactement par la même connexion WebSocket} que l'INVITE initial. C'est le rôle de \texttt{loose\_route()} + \texttt{lookup("location")} :
+
+\begin{lstlisting}[language=, caption={In-dialog routing : BYE et ACK}]
+if (has_totag()) {
+    if (loose_route()) {
+        if ($rm == "BYE" || $rm == "INVITE" || $rm == "UPDATE") {
+            lookup("location");      # restaure la connexion-id WS
+        }
+        route(RELAY);
+    } else {
+        sl_send_reply("404", "Not Here");
+    }
+    exit;
+}
+\end{lstlisting}
+
+\warn{Sans \texttt{lookup("location")} sur les in-dialog, Kamailio enverrait le BYE sur la \emph{server socket} générique. Le navigateur ne le verrait jamais, et le ringtone tournerait jusqu'au timeout client. Ce point est crucial.}
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{NGINX en frontal}
+
+\subsection{Choix d'architecture}
+NGINX joue \textbf{deux rôles} simultanément :
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item Reverse proxy HTTP sur le port 80 vers \texttt{web:3000} et \texttt{users-service:3001/api/}.
+    \item Terminaison WebSocket SIP sur le port 5066 vers \texttt{kamailio:5088}.
+\end{enumerate}
+
+\begin{lstlisting}[language=, caption={\texttt{nginx.conf} — terminaison WebSocket SIP}]
+server {
+    listen 5066;
+    location / {
+        set $kamailio_ws "kamailio:5088";    # variable = resolution differee
+        proxy_pass         http://$kamailio_ws;
+        proxy_http_version 1.1;
+        proxy_set_header   Upgrade    $http_upgrade;
+        proxy_set_header   Connection "Upgrade";
+        proxy_set_header   Host       $host;
+        proxy_set_header   X-Real-IP  $remote_addr;
+        proxy_read_timeout    3600s;   # appels longue duree
+        proxy_send_timeout    3600s;
+        proxy_connect_timeout 10s;
+    }
+}
+\end{lstlisting}
+
+\info{La directive \texttt{set \$kamailio\_ws "kamailio:5088"} ouvre la résolution DNS \emph{à la requête} et non au démarrage : si Kamailio démarre après NGINX, on ne plante pas avec \og host not found in upstream \fg.}
+
+\subsection{Sticky session ?}
+Pas de \emph{sticky session} ici car nous n'avons qu'\emph{un seul} Kamailio (et il garde \texttt{usrloc} en mémoire, \texttt{db\_mode=0}). Le moment où la \emph{stickiness} devient indispensable est à l'étape~3, quand on horizontalise Kamailio sur Kubernetes.
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Pool de FreeSWITCH}
+
+\subsection{Déclaration dans \texttt{dispatcher}}
+La table \texttt{dispatcher} (déclarée dans \texttt{init.sql}) liste les destinations vers lesquelles Kamailio peut router :
+
+\begin{lstlisting}[language=SQL, caption={Pool FreeSWITCH dans la base}]
+CREATE TABLE dispatcher (
+  id SERIAL PRIMARY KEY,
+  setid INTEGER NOT NULL DEFAULT 1,
+  destination VARCHAR(255) NOT NULL,
+  flags INTEGER NOT NULL DEFAULT 0,
+  priority INTEGER NOT NULL DEFAULT 10,
+  attrs VARCHAR(128) DEFAULT '',
+  description VARCHAR(255) DEFAULT ''
+);
+
+INSERT INTO dispatcher (setid, destination, priority, description) VALUES
+  (1, 'sip:freeswitch-1:5062;transport=tcp', 10, 'FreeSWITCH instance 1'),
+  (1, 'sip:freeswitch-2:5062;transport=tcp', 10, 'FreeSWITCH instance 2');
+\end{lstlisting}
+
+\subsection{Algorithmes de dispatch}
+On appelle \texttt{ds\_select\_dst("1", "4")} dans le \texttt{route[INVITE]} :
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \texttt{setid = 1} : sélectionne le pool FreeSWITCH ;
+    \item \texttt{algo = 4} : \emph{round-robin}. Alternatives : 0 (hash call-id), 8 (least-loaded selon priority), 11 (weighted).
+\end{itemize}
+
+\subsection{Health check}
+\texttt{ds\_ping\_method=OPTIONS}, \texttt{ds\_ping\_interval=15s} : toutes les 15 secondes Kamailio envoie un \texttt{OPTIONS} à chaque FreeSWITCH. Si la réponse ne vient pas, l'instance est marquée \emph{inactive} et exclue du round-robin. Permet une bascule en moins de 30 secondes.
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Performance et capacité}
+
+\subsection{Caching Redis pour \texttt{mod\_xml\_curl}}
+À chaque REGISTER, \texttt{users-service} :
+\begin{enumerate}[leftmargin=2em,itemsep=0.2em]
+    \item interroge Redis : clé \texttt{xml:directory:<extension>} ;
+    \item si \emph{hit}, retourne le XML directement ($\sim$0,5\,ms) ;
+    \item si \emph{miss}, va en base puis \texttt{SET EX 300} pour 5 minutes.
+\end{enumerate}
+
+\info{Sur une plateforme avec 10\,000 utilisateurs et 0,5\,REGISTER/utilisateur/minute, on passe de $\sim$5000~req/min vers Postgres à $\sim$33~req/min ($-99\%$).}
+
+\subsection{PgBouncer — multiplexage des connexions}
+PgBouncer est configuré en mode \texttt{transaction} :
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \texttt{MAX\_CLIENT\_CONN=1000} : 1000 clients SQL acceptés ;
+    \item \texttt{DEFAULT\_POOL\_SIZE=20} : seulement 20 connexions ouvertes vers Postgres ;
+    \item gain : élimine le coût de \texttt{fork()} de PostgreSQL pour chaque connexion.
+\end{itemize}
+
+\subsection{Capacité indicative (ordre de grandeur, mono-machine)}
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+\toprule
+\textbf{Métrique} & \textbf{Limite} & \textbf{Justification}\\
+\midrule
+Appels simultanés & $\sim 100$ & 100 paires de ports RTP $\times$ 2 instances (\texttt{20000-20200}).\\
+Inscriptions / sec & $\sim 200$ & Limite Postgres + scrypt key derivation côté Node.\\
+REGISTER / sec & $\sim 500$ & Avec cache Redis chaud.\\
+\bottomrule
+\end{tabularx}
+
+Pour aller plus loin, il faut sortir du \emph{single host} et passer à Kubernetes — c'est l'objet de l'étape~3.
+
+% ───────────────────────────────────────────────────────────────────────────
+\section{Bilan de l'étape}
+
+\subsection{Acquis}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item Plan signalisation séparé du plan media (Kamailio vs FreeSWITCH).
+    \item Plus de point unique de défaillance côté media (2 FreeSWITCH).
+    \item Cache de lecture (Redis) et pool de connexions (PgBouncer).
+    \item Point d'entrée unique (NGINX) prêt à recevoir TLS.
+\end{itemize}
+
+\subsection{Limites persistantes}
+\begin{itemize}[leftmargin=2em,itemsep=0.2em]
+    \item \textbf{Stack mono-machine} : tout tourne sur le même Docker host. Si la machine tombe, tout tombe.
+    \item \textbf{Pas d'orchestration} : redémarrage manuel, scaling manuel, pas de \emph{rolling update}, pas de \emph{self-healing}.
+    \item \textbf{Pas d'observabilité} : pas de Prometheus, pas de Grafana, pas de \emph{healthcheck} systématique.
+    \item \textbf{usrloc en mémoire} : un redémarrage de Kamailio invalide tous les REGISTER (il faut attendre le ré-enregistrement, $\sim$60s).
+\end{itemize}
+
+L'étape~3 prendra cette architecture et la portera vers Kubernetes pour ouvrir la voie au multi-nœud, au \emph{rolling update} et à l'observabilité.
+
+\end{document}
