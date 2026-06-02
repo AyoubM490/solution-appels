@@ -1,0 +1,675 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{fontawesome5}
+\usepackage{mdframed}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{tabularx}
+\usepackage{parskip}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+
+% ── Couleurs ──────────────────────────────────────────────────────────────────
+\definecolor{primary}{HTML}{2563EB}
+\definecolor{success}{HTML}{16A34A}
+\definecolor{danger}{HTML}{DC2626}
+\definecolor{warning}{HTML}{D97706}
+\definecolor{lightgray}{HTML}{F3F4F6}
+\definecolor{darkgray}{HTML}{374151}
+\definecolor{codebg}{HTML}{1E1E2E}
+\definecolor{codetext}{HTML}{CDD6F4}
+\definecolor{commentcolor}{HTML}{6C7086}
+\definecolor{keywordcolor}{HTML}{89B4FA}
+\definecolor{stringcolor}{HTML}{A6E3A1}
+
+% ── Style des titres ──────────────────────────────────────────────────────────
+\titleformat{\section}{\large\bfseries\color{primary}}{}{0em}{}[\color{primary}\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{darkgray}}{}{0em}{}
+
+% ── Style de code ─────────────────────────────────────────────────────────────
+\lstdefinestyle{yaml}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{codetext},
+  commentstyle=\color{commentcolor}\itshape,
+  keywordstyle=\color{keywordcolor}\bfseries,
+  stringstyle=\color{stringcolor},
+  breaklines=true,
+  frame=none,
+  rulecolor=\color{primary},
+  xleftmargin=1em,
+  xrightmargin=1em,
+  aboveskip=0.5em,
+  belowskip=0.5em,
+  literate=
+    {0}{{{\color{warning}0}}}1
+    {1}{{{\color{warning}1}}}1
+    {2}{{{\color{warning}2}}}1
+    {3}{{{\color{warning}3}}}1
+    {4}{{{\color{warning}4}}}1
+    {5}{{{\color{warning}5}}}1
+    {6}{{{\color{warning}6}}}1
+    {7}{{{\color{warning}7}}}1
+    {8}{{{\color{warning}8}}}1
+    {9}{{{\color{warning}9}}}1
+    {:}{{{\color{codetext}{:}}}}{1}
+    {-}{{{\color{codetext}{-}}}}{1},
+}
+
+\lstset{style=yaml}
+
+% ── Boîtes colorées ───────────────────────────────────────────────────────────
+\newmdenv[
+  backgroundcolor=lightgray,
+  linecolor=primary,
+  linewidth=3pt,
+  topline=false, rightline=false, bottomline=false,
+  innerleftmargin=12pt,
+  innerrightmargin=12pt,
+  innertopmargin=8pt,
+  innerbottommargin=8pt,
+  skipabove=1em,
+  skipbelow=1em,
+]{infobox}
+
+\newmdenv[
+  backgroundcolor=success!8,
+  linecolor=success,
+  linewidth=3pt,
+  topline=false, rightline=false, bottomline=false,
+  innerleftmargin=12pt,
+  innerrightmargin=12pt,
+  innertopmargin=8pt,
+  innerbottommargin=8pt,
+  skipabove=1em,
+  skipbelow=1em,
+]{successbox}
+
+% ── Commandes utilitaires ─────────────────────────────────────────────────────
+\newcommand{\required}{\textcolor{success}{\bfseries Requis}}
+\newcommand{\optional}{\textcolor{warning}{\bfseries Optionnel}}
+\newcommand{\ip}[1]{\texttt{\textcolor{primary}{#1}}}
+\newcommand{\svcname}[1]{\texttt{\bfseries #1}}
+
+% ── Hyperlinks ────────────────────────────────────────────────────────────────
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  urlcolor=primary,
+}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+% ── Page de titre ─────────────────────────────────────────────────────────────
+\begin{center}
+  {\LARGE\bfseries\color{primary} Configuration Minimale}\\[0.4em]
+  {\large\color{darkgray} Stack VoIP — Kamailio + FreeSWITCH + JsSIP}\\[0.6em]
+  {\small\color{gray} Architecture Docker · Déploiement serveur Linux}
+  \vspace{0.5em}
+  \hrule height 0.5pt
+\end{center}
+
+\vspace{1em}
+
+% ── Vue d'ensemble ────────────────────────────────────────────────────────────
+\section{Vue d'ensemble de la stack}
+
+La solution repose sur \textbf{9 conteneurs Docker} interconnectés. Pour un déploiement
+fonctionnel minimal, \textbf{7 services sont requis} ; 2 peuvent être supprimés sans impact
+sur les appels.
+
+\begin{center}
+\small
+\begin{tabular}{lllp{6.5cm}}
+  \toprule
+  \rowcolor{lightgray}
+  \textbf{Service} & \textbf{Image} & \textbf{Statut} & \textbf{Rôle} \\
+  \midrule
+  \svcname{postgres}       & postgres:16-alpine       & \required   & Base de données (auth, registration, dispatcher) \\
+  \svcname{pgbouncer}      & edoburu/pgbouncer        & \required   & Pool de connexions PostgreSQL \\
+  \svcname{users-service}  & node:20-alpine           & \required   & API REST + XML config FreeSWITCH \\
+  \svcname{freeswitch-1}   & build local              & \required   & B2BUA SIP — enregistrement des appels \\
+  \svcname{kamailio}       & build local              & \required   & Proxy SIP frontal + WebSocket + load balancer \\
+  \svcname{nginx}          & build local              & \required   & Terminaison HTTPS/WSS pour JsSIP \\
+  \svcname{web}            & node:20-alpine           & \required   & Interface utilisateur JsSIP \\
+  \midrule
+  \svcname{redis}          & redis:7-alpine           & \optional   & Cache XML — dégradation gracieuse sans lui \\
+  \svcname{freeswitch-2}   & build local              & \optional   & Deuxième instance FS (haute disponibilité) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\begin{infobox}
+\textbf{Note sur Redis :} \texttt{users-service} tente de s'y connecter au démarrage, mais
+continue sans erreur si Redis est absent. Les lookups FreeSWITCH se font alors directement
+sur PostgreSQL (légèrement plus lent, mais fonctionnel).
+\end{infobox}
+
+% ── Seul paramètre à changer ──────────────────────────────────────────────────
+\section{Paramètre unique à modifier par déploiement}
+
+L'adresse IP publique du serveur est référencée à \textbf{6 endroits} dans
+\texttt{docker-compose.yml}. C'est la \textbf{seule valeur à changer} pour redéployer
+la solution sur un autre serveur.
+
+\begin{lstlisting}[language=bash, caption={Variables à mettre à jour dans docker-compose.yml}]
+# freeswitch-1  &  freeswitch-2
+EXT_IP: "TON_IP_PUBLIQUE"
+
+# users-service
+SIP_DOMAIN: "TON_IP_PUBLIQUE"
+
+# kamailio
+KAMAILIO_SIP_DOMAIN: "TON_IP_PUBLIQUE"
+
+# nginx
+SERVER_IP: "TON_IP_PUBLIQUE"
+
+# web
+SIP_SERVER: "TON_IP_PUBLIQUE"
+\end{lstlisting}
+
+\begin{successbox}
+\textbf{Conseil :} utilise une variable d'environnement hôte et un fichier \texttt{.env}
+à la racine du projet :
+\begin{lstlisting}[language=bash]
+# .env
+SERVER_IP=203.0.113.42
+\end{lstlisting}
+Puis remplace chaque occurrence de l'IP dans \texttt{docker-compose.yml} par
+\texttt{\$\{SERVER\_IP\}}.
+\end{successbox}
+
+% ── Ports réseau ──────────────────────────────────────────────────────────────
+\section{Ports réseau}
+
+\subsection{Ports à ouvrir sur le pare-feu / VPS}
+
+\begin{center}
+\small
+\begin{tabular}{llll}
+  \toprule
+  \rowcolor{lightgray}
+  \textbf{Port} & \textbf{Proto} & \textbf{Service} & \textbf{Usage} \\
+  \midrule
+  443            & TCP & nginx        & HTTPS + WebSocket sécurisé (WSS) pour JsSIP \\
+  80             & TCP & nginx        & Redirection HTTP → HTTPS \\
+  20000--20100   & UDP & freeswitch-1 & Flux RTP audio (50 appels simultanés) \\
+  20101--20200   & UDP & freeswitch-2 & Flux RTP audio — instance 2 (optionnel) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Ports internes Docker uniquement (ne pas exposer)}
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+  \toprule
+  \rowcolor{lightgray}
+  \textbf{Port} & \textbf{Service} & \textbf{Usage} \\
+  \midrule
+  5062 & FreeSWITCH & SIP interne (Kamailio → FS) \\
+  5066 & FreeSWITCH & WebSocket SIP non-chiffré (dev local) \\
+  5080 & Kamailio   & SIP TCP/UDP (FS → Kamailio → browser) \\
+  5088 & Kamailio   & WebSocket SIP (NGINX → Kamailio) \\
+  3001 & users-service & API REST interne \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+% ── Ressources matérielles ────────────────────────────────────────────────────
+\section{Ressources matérielles minimales}
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+  \toprule
+  \rowcolor{lightgray}
+  \textbf{Ressource} & \textbf{Minimum} & \textbf{Recommandé (production)} \\
+  \midrule
+  RAM   & 2 Go  & 4 Go \\
+  CPU   & 2 vCPU & 4 vCPU \\
+  Disque & 10 Go & 50 Go (enregistrements) \\
+  OS    & Linux 64-bit & Debian 12 / Ubuntu 22.04 LTS \\
+  Docker & 24+ & Docker 26+ \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\begin{infobox}
+\textbf{Consommation RAM indicative par service :}
+FreeSWITCH × 2 ≈ 1\,Go,
+Kamailio ≈ 150\,Mo,
+PostgreSQL ≈ 200\,Mo,
+Node.js services ≈ 200\,Mo,
+NGINX + Redis ≈ 100\,Mo.
+\end{infobox}
+
+% ── Capacité d'appels ─────────────────────────────────────────────────────────
+\section{Capacité d'appels simultanés}
+
+La plage de ports RTP détermine le nombre d'appels simultanés supportés.
+Chaque appel utilise \textbf{2 ports UDP} (un par sens audio).
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+  \toprule
+  \rowcolor{lightgray}
+  \textbf{Configuration} & \textbf{Ports RTP} & \textbf{Appels simultanés} \\
+  \midrule
+  Développement (défaut) & 100 ports × 2 instances & 100 appels \\
+  Production recommandée & 4\,000 ports × 2 instances & 4\,000 appels \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\begin{lstlisting}[language=bash, caption={Variables RTP dans docker-compose.yml}]
+# freeswitch-1 — plage production
+RTP_START_PORT: "16384"
+RTP_END_PORT:   "20383"    # 4 000 ports = 2 000 appels simultanes
+
+# freeswitch-2 — plage production
+RTP_START_PORT: "20384"
+RTP_END_PORT:   "24383"    # 4 000 ports = 2 000 appels simultanes
+\end{lstlisting}
+
+% ── Checklist déploiement ─────────────────────────────────────────────────────
+\section{Checklist de déploiement}
+
+\begin{enumerate}[label=\textcolor{primary}{\bfseries\arabic*.}]
+  \item Cloner le dépôt sur le serveur Linux.
+  \item Créer un fichier \texttt{.env} à la racine avec \texttt{SERVER\_IP=<ip\_publique>}.
+  \item Remplacer toutes les occurrences de \texttt{187.127.86.27} dans
+        \texttt{docker-compose.yml} par \texttt{\$\{SERVER\_IP\}}.
+  \item Ouvrir les ports \textbf{80, 443/TCP} et \textbf{20000--20200/UDP} sur le pare-feu.
+  \item Lancer la stack : \texttt{docker compose up -d --build}.
+  \item Vérifier que Kamailio démarre sans erreur :
+        \texttt{docker logs calls-kamailio}.
+  \item Créer les premiers utilisateurs via l'interface web sur
+        \texttt{https://<ip\_publique>:3000}.
+  \item Tester un appel entre deux extensions.
+\end{enumerate}
+
+% ── Dimensionnement FreeSWITCH ───────────────────────────────────────────────
+\section{Dimensionnement FreeSWITCH — nombre d'instances}
+
+\subsection{Formule de capacité}
+
+Chaque appel actif consomme \textbf{2 ports UDP RTP} (un par sens audio).
+Le nombre d'appels simultanés supportés par une instance est donc :
+
+\begin{equation}
+  \text{Appels}_{\max} = \left\lfloor \frac{RTP\_END - RTP\_START + 1}{2} \right\rfloor
+\end{equation}
+
+Et le nombre d'instances nécessaires pour supporter $N$ appels simultanés :
+
+\begin{equation}
+  \text{Instances} = \left\lceil \frac{N}{\text{Appels}_{\max} \text{ par instance}} \right\rceil
+\end{equation}
+
+\begin{infobox}
+\textbf{Exemples du projet :}
+\begin{itemize}[noitemsep]
+  \item Dev (100 ports) : $\lfloor 100/2 \rfloor = \mathbf{50}$ appels par instance
+  \item Production (4\,000 ports) : $\lfloor 4000/2 \rfloor = \mathbf{2\,000}$ appels par instance
+\end{itemize}
+\end{infobox}
+
+\subsection{Table de dimensionnement}
+
+% Couleurs de niveau de charge
+\definecolor{lvl0}{HTML}{DCFCE7}   % vert clair   — nominal
+\definecolor{lvl0b}{HTML}{16A34A}  % vert foncé   — texte
+\definecolor{lvl1}{HTML}{FEF9C3}   % jaune clair  — attention
+\definecolor{lvl1b}{HTML}{A16207}  % jaune foncé  — texte
+\definecolor{lvl2}{HTML}{FFEDD5}   % orange clair — warning
+\definecolor{lvl2b}{HTML}{C2410C}  % orange foncé — texte
+\definecolor{lvl3}{HTML}{FEE2E2}   % rouge clair  — critique
+\definecolor{lvl3b}{HTML}{B91C1C}  % rouge foncé  — texte
+\definecolor{hdrbg}{HTML}{1E3A5F}  % bleu nuit    — entête
+
+\newcommand{\inst}[2]{%
+  \textbf{\Large\textcolor{#1}{#2}}%
+}
+\newcommand{\badge}[2]{%
+  \colorbox{#1}{\;\textbf{\textcolor{white}{\small #2}}\;}%
+}
+
+\vspace{0.8em}
+
+\begin{tcolorbox}[
+  enhanced,
+  colback=white,
+  colframe=primary,
+  arc=4pt,
+  boxrule=1.2pt,
+  title={\bfseries\color{white} Dimensionnement FreeSWITCH par charge},
+  fonttitle=\large,
+  attach boxed title to top left={yshift=-3mm, xshift=8mm},
+  boxed title style={colback=primary, arc=2pt},
+  top=6mm,
+]
+\renewcommand{\arraystretch}{2.0}
+\begin{tabularx}{\linewidth}{
+  >{\centering\arraybackslash}X
+  >{\centering\arraybackslash}p{2.2cm}
+  >{\centering\arraybackslash}p{2.2cm}
+  >{\centering\arraybackslash}p{1.8cm}
+  >{\centering\arraybackslash}p{2cm}
+  >{\centering\arraybackslash}p{1.6cm}
+}
+% En-tête
+\rowcolor{hdrbg}
+{\small\bfseries\color{white} Appels simultanés} &
+{\small\bfseries\color{white} Instances\newline\color{yellow!80}dev (50/inst.)} &
+{\small\bfseries\color{white} Instances\newline\color{yellow!80}prod (2k/inst.)} &
+{\small\bfseries\color{white} RAM} &
+{\small\bfseries\color{white} CPU} &
+{\small\bfseries\color{white} Charge} \\
+\hline
+% Ligne 1 — vert
+\rowcolor{lvl0}
+{\bfseries\color{lvl0b} 1 – 50}
+& \inst{lvl0b}{1}
+& \inst{lvl0b}{1}
+& \small 2 Go
+& \small 2 vCPU
+& \badge{success}{OK} \\
+% Ligne 2 — vert
+\rowcolor{lvl0}
+{\bfseries\color{lvl0b} 51 – 100}
+& \inst{lvl0b}{2}
+& \inst{lvl0b}{1}
+& \small 3 Go
+& \small 2 vCPU
+& \badge{success}{OK} \\
+% Ligne 3 — jaune
+\rowcolor{lvl1}
+{\bfseries\color{lvl1b} 101 – 500}
+& \inst{lvl1b}{10}
+& \inst{lvl1b}{1}
+& \small 6 Go
+& \small 4 vCPU
+& \badge{warning}{WATCH} \\
+% Ligne 4 — orange
+\rowcolor{lvl2}
+{\bfseries\color{lvl2b} 501 – 1 000}
+& \inst{lvl2b}{20}
+& \inst{lvl2b}{1}
+& \small 10 Go
+& \small 8 vCPU
+& \badge{lvl2b}{WARN} \\
+% Ligne 5 — orange fort
+\rowcolor{lvl2}
+{\bfseries\color{lvl2b} 1 001 – 2 000}
+& \inst{lvl2b}{40}
+& \inst{lvl2b}{1}
+& \small 18 Go
+& \small 16 vCPU
+& \badge{lvl2b}{WARN} \\
+% Ligne 6 — rouge
+\rowcolor{lvl3}
+{\bfseries\color{lvl3b} 2 001 – 4 000}
+& \multicolumn{1}{c}{\small\color{gray}\textit{non viable}}
+& \inst{lvl3b}{2}
+& \small 32 Go
+& \small 16 vCPU
+& \badge{danger}{CRIT} \\
+% Ligne 7 — rouge
+\rowcolor{lvl3}
+{\bfseries\color{lvl3b} 4 001 – 8 000}
+& \multicolumn{1}{c}{\small\color{gray}\textit{non viable}}
+& \inst{lvl3b}{4}
+& \small 64 Go
+& \small 32 vCPU
+& \badge{danger}{CRIT} \\
+\end{tabularx}
+\end{tcolorbox}
+
+\vspace{0.3em}
+\noindent\small\textit{%
+  \textcolor{gray}{RAM = base stack 1 Go + 4 Mo/appel (2 canaux FS × 2 Mo). %
+  Prod = 4 000 ports RTP/instance. Dev = 100 ports RTP/instance.}%
+}
+
+\subsection{Seuils d'alerte recommandés}
+
+% ── Barre de progression pleine largeur ───────────────────────────────────────
+\vspace{0.4em}
+\begin{tikzpicture}[x=\linewidth, y=1cm]
+  \clip[rounded corners=5pt] (0,0) rectangle (1,0.6);
+  \fill[lvl0]  (0,   0) rectangle (0.60, 0.6);
+  \fill[lvl1]  (0.60,0) rectangle (0.80, 0.6);
+  \fill[lvl2]  (0.80,0) rectangle (0.95, 0.6);
+  \fill[lvl3]  (0.95,0) rectangle (1,    0.6);
+  \node[font=\normalsize\bfseries, text=lvl0b] at (0.30, 0.30) {OK};
+  \node[font=\normalsize\bfseries, text=lvl1b] at (0.70, 0.30) {WARNING};
+  \node[font=\small\bfseries,      text=lvl2b] at (0.875,0.30) {CRITICAL};
+  \node[font=\tiny\bfseries,       text=lvl3b] at (0.975,0.30) {SAT.};
+\end{tikzpicture}
+% repères
+\begin{tikzpicture}[x=\linewidth]
+  \foreach \x/\lbl in {0/{0\%}, 0.60/{60\%}, 0.80/{80\%}, 0.95/{95\%}, 1.0/{100\%}}{
+    \draw[darkgray, thin] (\x, 0) -- (\x, 0.12);
+    \node[above, font=\small\bfseries, darkgray] at (\x, 0.12) {\lbl};
+  }
+\end{tikzpicture}
+
+\vspace{1.2em}
+
+% ── Quatre cartes côte à côte ─────────────────────────────────────────────────
+\newcommand{\alertcard}[6]{%
+  % #1 frame color  #2 bg color  #3 label  #4 seuil  #5 action  #6 délai
+  \begin{tcolorbox}[
+    enhanced,
+    colback=#2,
+    colframe=#1,
+    arc=5pt,
+    boxrule=2pt,
+    top=6pt, bottom=6pt, left=6pt, right=6pt,
+    height=6.2cm,
+    valign=top,
+  ]
+    \begin{center}
+      \colorbox{#1}{\;\textbf{\color{white}\large #3}\;}\\[6pt]
+      {\fontsize{28}{32}\selectfont\bfseries\color{#1} #4}
+    \end{center}
+    \vspace{4pt}
+    \rule{\linewidth}{0.6pt}
+    \vspace{6pt}
+    {\small #5}\\[6pt]
+    {\footnotesize\textit{Délai~max~: \textbf{#6}}}
+  \end{tcolorbox}%
+}
+
+\noindent
+\begin{minipage}[t]{0.235\linewidth}
+\alertcard{lvl0b}{lvl0}{OK}{< 60\%}%
+  {Fonctionnement nominal.\\Aucune action requise.}{—}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.235\linewidth}
+\alertcard{lvl1b}{lvl1}{WARNING}{$\geq$ 60\%}%
+  {Préparer le scale-out. Vérifier les ressources disponibles, prêt à lancer \texttt{freeswitch-N}.}{10 min}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.235\linewidth}
+\alertcard{lvl2b}{lvl2}{CRITICAL}{$\geq$ 80\%}%
+  {Lancer immédiatement une nouvelle instance FS et recharger le dispatcher Kamailio.}{2 min}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.235\linewidth}
+\alertcard{lvl3b}{lvl3}{SATURÉ}{$\geq$ 95\%}%
+  {Nouveaux appels refusés (503\,Service\,Unavailable). Une instance doit déjà être en démarrage.}{0}
+\end{minipage}
+
+\vspace{1em}
+\begin{infobox}
+\textbf{Pourquoi alerter à 60\% ?}
+L'ajout d'une instance FreeSWITCH prend environ 30--60 secondes (build Docker).
+Kamailio re-détecte la nouvelle instance via les OPTIONS pings du dispatcher
+(intervalle~: 15\,s). En alertant à 60\%, on dispose d'une fenêtre confortable
+avant saturation.
+\end{infobox}
+
+\subsection{Script de surveillance}
+
+Ce script interroge chaque instance FreeSWITCH, calcule le taux d'occupation
+et envoie une alerte si les seuils sont dépassés.
+
+\begin{lstlisting}[language=bash, caption={monitor-fs.sh — à déposer sur le serveur et exécuter toutes les 60 s via cron}]
+#!/bin/bash
+# monitor-fs.sh — Surveillance capacite FreeSWITCH
+# Usage : bash monitor-fs.sh
+# Cron  : * * * * * /opt/calls/monitor-fs.sh >> /var/log/fs-monitor.log 2>&1
+
+WARN_PCT=60      # seuil warning (%)
+CRIT_PCT=80      # seuil critical (%)
+
+# Instances a surveiller : nom_conteneur:rtp_start:rtp_end
+INSTANCES=(
+  "freeswitch-1:20000:20100"
+  "freeswitch-2:20101:20200"
+)
+
+# Optionnel : webhook Slack/Discord pour les alertes
+ALERT_WEBHOOK="${ALERT_WEBHOOK:-}"
+
+send_alert() {
+  local level="$1" msg="$2"
+  echo "[$(date '+%H:%M:%S')] [$level] $msg"
+  if [ -n "$ALERT_WEBHOOK" ]; then
+    curl -s -X POST "$ALERT_WEBHOOK" \
+      -H "Content-Type: application/json" \
+      -d "{\"text\":\"[$level] FreeSWITCH: $msg\"}" > /dev/null
+  fi
+}
+
+for entry in "${INSTANCES[@]}"; do
+  IFS=':' read -r container rtp_start rtp_end <<< "$entry"
+
+  # Verifier que le conteneur tourne
+  if ! docker ps --format '{{.Names}}' | grep -q "^${container}$"; then
+    send_alert "CRITICAL" "$container est arrete !"
+    continue
+  fi
+
+  # Nombre d'appels actifs
+  active=$(docker exec "$container" fs_cli -x 'show channels count' 2>/dev/null \
+    | grep -oP '^\d+' | head -1)
+  active=${active:-0}
+
+  # Capacite max de cette instance
+  max_calls=$(( (rtp_end - rtp_start + 1) / 2 ))
+  pct=$(( active * 100 / max_calls ))
+
+  echo "[$(date '+%H:%M:%S')] $container : $active / $max_calls appels ($pct%)"
+
+  if   [ "$pct" -ge "$CRIT_PCT" ]; then
+    send_alert "CRITICAL" \
+      "$container a $pct% de capacite ($active/$max_calls). Scale-out immediat."
+  elif [ "$pct" -ge "$WARN_PCT" ]; then
+    send_alert "WARNING" \
+      "$container a $pct% de capacite ($active/$max_calls). Preparer un scale-out."
+  fi
+done
+\end{lstlisting}
+
+\subsection{Déploiement du monitoring}
+
+\begin{lstlisting}[language=bash, caption={Installation sur le serveur}]
+# Copier le script
+cp monitor-fs.sh /opt/calls/monitor-fs.sh
+chmod +x /opt/calls/monitor-fs.sh
+
+# Ajouter au cron (toutes les 60 secondes)
+echo "* * * * * root /opt/calls/monitor-fs.sh \
+  >> /var/log/fs-monitor.log 2>&1" \
+  >> /etc/cron.d/fs-monitor
+
+# Configurer le webhook (optionnel)
+export ALERT_WEBHOOK="https://hooks.slack.com/services/XXX/YYY/ZZZ"
+
+# Test manuel
+bash /opt/calls/monitor-fs.sh
+\end{lstlisting}
+
+\subsection{Ajout d'une nouvelle instance FreeSWITCH}
+
+Quand le monitoring déclenche une alerte, voici la procédure pour ajouter
+une instance sans interruption de service.
+
+\begin{enumerate}[label=\textcolor{primary}{\bfseries\arabic*.}]
+  \item Ajouter le service dans \texttt{docker-compose.yml} (copier \texttt{freeswitch-2}
+        avec une nouvelle plage RTP, ex. \texttt{20201-20300}).
+  \item Lancer uniquement la nouvelle instance :
+\begin{lstlisting}[language=bash]
+docker compose up -d freeswitch-3
+\end{lstlisting}
+  \item Insérer la nouvelle instance dans la table dispatcher de PostgreSQL :
+\begin{lstlisting}[language=bash]
+docker exec calls-db psql -U calls -d calls -c "
+  INSERT INTO dispatcher (setid, destination, flags, priority, description)
+  VALUES (1, 'sip:freeswitch-3:5062;transport=tcp', 0, 0, 'FS instance 3');"
+\end{lstlisting}
+  \item Recharger le dispatcher Kamailio sans redémarrer :
+\begin{lstlisting}[language=bash]
+docker exec calls-kamailio kamcmd dispatcher.reload
+\end{lstlisting}
+  \item Kamailio détecte la nouvelle instance via OPTIONS ping en moins de 15 secondes
+        et commence à lui envoyer des appels.
+\end{enumerate}
+
+\begin{successbox}
+\textbf{Zéro downtime :} les appels en cours sur les instances existantes ne sont pas
+interrompus. Seuls les \emph{nouveaux} appels sont distribués vers la nouvelle instance.
+\end{successbox}
+
+% ── Récapitulatif des décisions techniques clés ───────────────────────────────
+\section{Décisions techniques importantes}
+
+\subsection{ext-sip-ip doit utiliser l'IP Docker interne}
+\texttt{ext-sip-ip} dans le profil FreeSWITCH doit pointer sur
+\texttt{\$\{local\_ip\_v4\}} (IP Docker interne, ex. \texttt{172.18.0.x}),
+\textbf{jamais} sur l'IP publique. Le port \texttt{5062} de FreeSWITCH n'est pas exposé
+sur l'hôte ; Kamailio le contacte uniquement via le réseau Docker interne.
+
+\subsection{record\_route\_preset — format correct avec enable\_full\_lr}
+Avec \texttt{enable\_full\_lr=1} dans le module \texttt{rr} de Kamailio, la fonction
+\texttt{record\_route\_preset()} construit l'en-tête comme
+\texttt{<sip:VALEUR;lr=on>}. Il faut donc passer \textbf{uniquement} la partie
+\texttt{hôte:port;params}, sans le schéma \texttt{sip:} ni les chevrons :
+
+\begin{lstlisting}[language=bash, caption={kamailio.cfg — ligne correcte}]
+# CORRECT
+record_route_preset("kamailio:5080;transport=tcp");
+# Produit : Record-Route: <sip:kamailio:5080;transport=tcp;lr=on>
+
+# INCORRECT — double enveloppement, rejet par FreeSWITCH/Sofia
+record_route_preset("<sip:kamailio:5080;lr;transport=tcp>");
+# Produit : Record-Route: <sip:<sip:kamailio:5080;lr;transport=tcp>;lr=on>
+\end{lstlisting}
+
+% ── Pied de page ──────────────────────────────────────────────────────────────
+\vfill
+\hrule height 0.4pt
+\vspace{0.5em}
+\begin{center}
+  \small\color{gray}
+  Stack : Kamailio 5.8 · FreeSWITCH 1.10.12 · PostgreSQL 16 · Node.js 20 · NGINX ·
+  Docker Compose
+\end{center}
+
+\end{document}

@@ -137,9 +137,14 @@ function getPeerConnectionConfig() {
   return {
     pcConfig: {
       iceServers: [
-        { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" }
-      ]
+        {
+          urls: "turn:187.127.86.27:3478?transport=udp",
+          username:   "calls",
+          credential: "callsturn2024"
+        }
+      ],
+      iceTransportPolicy: "all",
+      iceCandidatePoolSize: 2
     },
     mediaConstraints:     { audio: true, video: false },
     rtcOfferConstraints:  { offerToReceiveAudio: 1, offerToReceiveVideo: 0 }
@@ -204,6 +209,29 @@ function attachRemoteAudioTrack(session) {
   };
 
   const bindConnectionWatch = (pc) => {
+    // Log each gathered local ICE candidate
+    pc.addEventListener("icecandidate", (e) => {
+      if (e.candidate) {
+        const c = e.candidate;
+        showDebug(`local cand: ${c.type} ${c.address}:${c.port} ${c.protocol}`, "info");
+      } else {
+        showDebug("ICE gathering done", "info");
+        // Log remote SDP candidates once gathering is complete
+        const rd = pc.remoteDescription;
+        if (rd && rd.sdp) {
+          const cands = rd.sdp.match(/a=candidate:[^\r\n]+/g) || [];
+          if (cands.length === 0) {
+            showDebug("remote SDP: aucun candidat ICE!", "error");
+          } else {
+            cands.slice(0, 6).forEach(c => {
+              const parts = c.replace("a=candidate:", "").split(" ");
+              showDebug(`remote cand: ${parts[7]} ${parts[4]}:${parts[5]} ${parts[2]}`, "warn");
+            });
+          }
+        }
+      }
+    });
+
     const checkState = () => {
       const state = pc.connectionState || pc.iceConnectionState;
       const lvl   = (state === "failed" || state === "closed") ? "error"
@@ -227,8 +255,11 @@ function attachRemoteAudioTrack(session) {
         if (!disconnectTimer) {
           disconnectTimer = setTimeout(() => {
             disconnectTimer = null;
-            if (currentSession === session) callState.textContent = "Media interrompu…";
-          }, 5000);
+            if (currentSession === session) {
+              callState.textContent = "Media interrompu…";
+              try { session.terminate(); } catch (_) {}
+            }
+          }, 4000);
         }
         return;
       }

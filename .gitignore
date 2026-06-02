@@ -2,3 +2,7 @@
 .DS_Store
 npm-debug.log*
 app/public/jssip.browser.js
+
+# Local Claude config (contains secrets)
+.claude/settings.json
+.claude/settings.local.json
